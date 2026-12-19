@@ -1,0 +1,40 @@
+<Window x:Class="AgentOpsDesk.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Agent Ops Desk"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        AllowsTransparency="False"
+        Background="#FF07090C"
+        WindowStartupLocation="Manual"
+        Left="0" Top="0" Width="640" Height="400"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+    <Grid>
+        <!-- 大屏本体 -->
+        <wv2:WebView2 x:Name="Web" />
+
+        <!-- 启动阶段的提示层，加载完就藏起来 -->
+        <Border x:Name="Splash" Background="#FF07090C">
+            <Grid>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock x:Name="SplashTitle" Text="AgentOps"
+                               FontSize="30" FontWeight="Light"
+                               Foreground="#FFFFD27D" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="SplashStatus"
+                               Text="正在启动…"
+                               FontSize="13" Margin="0,16,0,0"
+                               Foreground="#FF7E8DA3" HorizontalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="SplashHint"
+                           VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                           Margin="0,0,0,26" FontSize="11" Foreground="#FF4C5768"
+                           Text="托盘图标右键：重新加载 / 重贴桌面 / 打开日志 / 退出" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

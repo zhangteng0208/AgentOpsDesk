@@ -1,0 +1,73 @@
+# Local runtime state and secrets
+/config.json
+/mail.json
+/wecom.json
+/od-session.json
+/git-repos.json
+/app.log
+/migration.log
+*.pfx
+*.pem
+*.key
+
+# Package outputs and backups
+/_backup*/
+/_local-backup/
+/_probe/
+/_pub/
+/_publish/
+/_dist/
+/_preview/
+/artifacts/
+
+# Older files placed directly beside the running installation by earlier build steps
+/*.dll
+/*.exe
+/*.xml
+/*.deps.json
+/*.runtimeconfig.json
+/*.ps1
+/*.cmd
+
+# Standalone theme experiments and diagnostic scripts
+/dsh-gold-theme/
+/dsh-spacex-theme/
+/tools/*
+!/tools/wecom-watch.ps1
+!/tools/wecom-ocr.ps1
+!/tools/wecom-crop.ps1
+
+# Build products
+**/bin/
+**/obj/
+*.user
+*.suo
+*.pdb
+
+# Local experiments, scratch assets and generated previews
+/dsh-image-gen/
+/profile/
+/runtimes/
+/icon/
+/logo/__pycache__/
+/logo/*.py
+/logo/*.png
+/*.py
+/*.png
+/*.html
+/*.bak*
+/src/*.bak*
+/app/*.bak*
+/app/lib/*.bak*
+/skin/*.bak*
+/tools/*.bak*
+*.orig
+*.tmp
+*.log
+
+# Editors and OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

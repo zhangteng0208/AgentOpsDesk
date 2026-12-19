@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Dispatch Dial — Workbench Dispatch Center logo</title>
+  <desc id="desc">Three light-silver rounded arcs form a segmented command dial around a vivid orange actuator pointing to a live orange node, on a charcoal rounded-square tile.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#282C32"/>
+      <stop offset="1" stop-color="#17191D"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.085"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.018"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="216" fill="url(#tile)"/>
+  <rect x="66" y="66" width="892" height="892" rx="214" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <g id="workbench-modules" fill="none" stroke="#D1D5D9" stroke-width="64" stroke-linecap="round">
+    <path d="M 698.293 486.652 A 190 190 0 0 1 587.264 698.457"/>
+    <path d="M 489.952 712.716 A 190 190 0 0 1 322.823 541.671"/>
+    <path d="M 339.333 444.715 A 190 190 0 0 1 553.653 338.622"/>
+  </g>
+  <g id="orange-actuator">
+    <path d="M 512 524 L 607.843 430.351" fill="none" stroke="#FF8736" stroke-width="56" stroke-linecap="round"/>
+    <circle cx="512" cy="524" r="78" fill="#FF8736"/>
+  </g>
+  <circle id="live-node" cx="774" cy="268" r="30" fill="#FF8736"/>
+</svg>

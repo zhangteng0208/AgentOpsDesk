@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>AgentOpsDesk</AssemblyName>
+    <RootNamespace>AgentOpsDesk</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Version>1.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Agent Ops Desk</Product>
+    <Description>把 Agent Ops 调度大屏作为桌面层组件常驻</Description>
+    <!-- WFAC010 是 WinForms 的分析器在劝我们把 DPI 感知写进项目属性；
+         但本程序的主体是 WPF，PerMonitorV2 必须走 app.manifest，这条劝告不适用。 -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- UseWindowsForms 会隐式 using System.Windows.Forms / System.Drawing，
+         和 WPF 的 System.Windows 撞名（Application / MessageBox 都会歧义）。
+         这里去掉，TrayIcon.cs 里用别名显式引。 -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <!-- updater 是独立的小型 .NET 控制台/WinExe 项目，不编入主程序。 -->
+    <Compile Remove="..\updater\**\*.cs" />
+    <EmbeddedResource Remove="..\updater\**\*" />
+    <None Remove="..\updater\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 定稿的托盘专用微缩版在 logo\final\tray.ico，由 logo\sync_app_assets.py 同步。
+         它只供通知区域的 NotifyIcon 使用；不设置 ApplicationIcon，不内嵌界面标志。 -->
+    <EmbeddedResource Include="Assets\AgentOpsDeskTray.ico" LogicalName="AgentOpsDesk.Assets.Tray.ico" />
+  </ItemGroup>
+
+</Project>
