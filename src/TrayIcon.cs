@@ -40,6 +40,9 @@ internal sealed class TrayIcon : IDisposable
     /// <summary>立刻重新采集一次 git 提交。</summary>
     public Action? OnGitRefresh { get; set; }
 
+    /// <summary>大屏上显示 / 不显示「GIT 提交」那块卡片（纯显示开关，采集不受影响）。</summary>
+    public Action? OnToggleGitPanel { get; set; }
+
     /// <summary>点某个仓库：在资源管理器里打开。</summary>
     public Action<string>? OnOpenGitRepo { get; set; }
 
@@ -128,8 +131,15 @@ internal sealed class TrayIcon : IDisposable
     ///
     /// 每次打开托盘前都会重刷一遍，因为仓库列表可能刚被增删过 —— 与其在各处手动同步，
     /// 不如让菜单永远从当前配置现算。仓库多时用「移除」二级菜单，避免主菜单被撑长。
+    ///
+    /// <paramref name="panelVisible"/> 是大屏上「GIT 提交」卡片的显示开关：
+    /// 这是纯显示开关，和「采集」分开 —— 不想看见卡片时不必把采集也关掉，
+    /// 关掉之后托盘里的仓库列表、立即刷新照旧能用。勾选状态由传进来的值现算，
+    /// 所以布局切完只要再调一次本方法即可，不用另存一个菜单项引用。
     /// </summary>
-    public void SetGitMenu(IReadOnlyList<(string Path, string Label, string State)> repos)
+    /// <param name="repos">当前配置里的仓库清单（标签 + 状态）。</param>
+    /// <param name="panelVisible">大屏上是否显示「GIT 提交」卡片，决定此项勾选状态。</param>
+    public void SetGitMenu(IReadOnlyList<(string Path, string Label, string State)> repos, bool panelVisible = true)
     {
         if (_gitMenu is null) return;
         _gitMenu.DropDownItems.Clear();
@@ -137,6 +147,22 @@ internal sealed class TrayIcon : IDisposable
         _gitMenu.DropDownItems.Add(Item("添加仓库…", () => OnAddGitRepo?.Invoke()));
         var refresh = Item("立即刷新", () => OnGitRefresh?.Invoke());
         _gitMenu.DropDownItems.Add(refresh);
+
+        var panel = new WinForms.ToolStripMenuItem("显示 GIT 提交模块")
+        {
+            Checked = panelVisible,
+            CheckOnClick = false,
+            ToolTipText = panelVisible
+                ? "大屏上正在显示这一块；点一下收起（采集继续跑）"
+                : "大屏上已收起；点一下重新显示",
+        };
+        panel.Click += (_, __) =>
+        {
+            try { OnToggleGitPanel?.Invoke(); }
+            catch (Exception e) { Log.Error("切换 GIT 提交模块显示失败", e); }
+        };
+        _gitMenu.DropDownItems.Add(panel);
+
         _gitMenu.DropDownItems.Add(new WinForms.ToolStripSeparator());
 
         if (repos.Count == 0)

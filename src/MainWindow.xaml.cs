@@ -193,6 +193,27 @@ public partial class MainWindow : Window
         // 标题（品牌名）同理：注入替换，不动 app\index.html
         await Web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Branding.Script(_cfg.Title, _cfg.Subtitle));
 
+        // git 配置必须在皮肤注入之前读出来：下面要告诉 git-panel.js「这一块显不显示」。
+        // 开关和仓库清单存在同一个 git-repos.json 里，所以只能先读一次配置，后面复用这一份。
+        try
+        {
+            _gitCfg = GitConfig.Load();
+        }
+        catch (Exception e)
+        {
+            Log.Warn("读取 git-repos.json 失败，先按默认值走：" + e.Message);
+            _gitCfg = new GitConfig();
+        }
+
+        // GIT 提交模块的显示开关。写在皮肤之前注入，皮肤起来就知道挂不挂，
+        // 否则首帧会先闪出卡片再消失。页面运行期改开关走 __AO_GIT_SET_SHOW__，不用 reload。
+        await Web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+            "window.__AO_GIT_SHOW__=" + (_gitCfg.ShowPanel ? "true" : "false") + ";");
+
+        // 托盘是在 BootAsync 之前建的，那时 _gitCfg 还是默认值（仓库为空、勾选默认开）。
+        // 配置读进来之后立刻重刷一次，菜单里的仓库清单和「显示 GIT 提交模块」的勾选才对得上。
+        SyncGitMenu();
+
         // 皮肤目录：所有页面补丁都放这里（自己建 DOM、自己画、自己挪位置），宿主只负责按序注入。
         // 放在皮肤目录而不是 app\，是为了让上游页面更新时不会把这些补丁冲掉；
         // 按文件名排序注入，需要先后依赖时用 01-、02- 这样的前缀。
@@ -253,7 +274,7 @@ public partial class MainWindow : Window
         // ---- git 提交采集 ----
         try
         {
-            _gitCfg = GitConfig.Load();
+            // 配置在上面注入皮肤之前就读好了（显示开关要用），这里只挂定时器。
             _gitFeed = new GitFeed(_gitCfg);
             _git.Interval = TimeSpan.FromSeconds(Math.Clamp(_gitCfg.IntervalSec, 20, 3600));
             if (_gitCfg.Enabled && _gitCfg.Repos.Count > 0)
@@ -265,6 +286,9 @@ public partial class MainWindow : Window
             {
                 Log.Info("Git 采集待命：还没添加仓库（托盘 → Git 仓库 → 添加仓库）");
             }
+            Log.Info(_gitCfg.ShowPanel
+                ? "GIT 提交模块：大屏显示"
+                : "GIT 提交模块：大屏不显示（采集照旧跑，托盘 → Git 仓库 可切回来）");
         }
         catch (Exception e)
         {
@@ -530,6 +554,7 @@ public partial class MainWindow : Window
             OnAddGitRepo = AddGitRepo,
             OnRemoveGitRepo = RemoveGitRepo,
             OnGitRefresh = () => _ = RefreshGitAsync(),
+            OnToggleGitPanel = ToggleGitPanel,
             OnOpenGitRepo = p => OpenWithShell(p),
             OnPickWeather = PickWeatherCity,
             OnWeatherRefresh = () => _ = RefreshWeatherAsync(),
@@ -623,7 +648,44 @@ public partial class MainWindow : Window
                 return (Path: p, Label: string.IsNullOrEmpty(name) ? p : name, State: "");
             })
             .ToList();
-        _tray?.SetGitMenu(rows);
+        // 勾选状态跟着配置现算：菜单每次都是重建的，所以改了开关只要再调一次这个方法。
+        _tray?.SetGitMenu(rows, _gitCfg.ShowPanel);
+    }
+
+    /// <summary>
+    /// 托盘：GIT 提交模块在大屏上显示 / 不显示。
+    ///
+    /// 只动「显示」这一层，采集链路完全不动 —— git log 照旧按间隔跑，托盘里的仓库列表、
+    /// 立即刷新照样可用；切回来时卡片立刻有数据，不用等下一轮轮询。
+    /// 页面不重新加载：皮肤（git-panel.js）自己挂 / 卸卡片，CLOCK 也顺手收回那一列的宽度。
+    /// </summary>
+    private void ToggleGitPanel()
+    {
+        _gitCfg.ShowPanel = !_gitCfg.ShowPanel;
+        _gitCfg.Save();
+        SyncGitMenu();
+        Log.Info(_gitCfg.ShowPanel
+            ? "托盘：大屏显示 GIT 提交模块"
+            : "托盘：大屏收起 GIT 提交模块（采集继续，仓库列表仍可用）");
+        _ = ApplyGitPanelAsync();
+    }
+
+    /// <summary>把显示开关推给页面。页面里没有皮肤时回 "no-skin"，只留日志不报错。</summary>
+    private async Task ApplyGitPanelAsync()
+    {
+        if (Web.CoreWebView2 is null) return;
+        var on = _gitCfg.ShowPanel ? "true" : "false";
+        try
+        {
+            var r = await Web.CoreWebView2.ExecuteScriptAsync(
+                "window.__AO_GIT_SHOW__=" + on + ";" +
+                "(window.__AO_GIT_SET_SHOW__?String(window.__AO_GIT_SET_SHOW__(" + on + ")):'no-skin')");
+            Log.Info($"GIT 提交模块显示={(_gitCfg.ShowPanel ? "开" : "关")}：{(r ?? "").Trim('"')}");
+        }
+        catch (Exception e)
+        {
+            Log.Warn("切换 GIT 提交模块显示失败：" + e.Message);
+        }
     }
 
     /// <summary>

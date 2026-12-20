@@ -16,6 +16,18 @@ public sealed class GitConfig
     /// <summary>关掉后托盘菜单仍在，但不再跑 git 命令、皮肤收到 enabled=false。</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// 大屏上要不要挂「GIT 提交」这一整块（托盘 → Git 仓库 → 显示 GIT 提交模块）。
+    ///
+    /// 和 <see cref="Enabled"/> 分工不同，别合并：
+    ///   ShowPanel=false —— 纯显示开关。卡片不挂，采集照旧跑，托盘里的仓库列表 / 立即刷新照旧可用；
+    ///                      关掉的只是看板上那一块，数据链路不动。
+    ///   Enabled=false   —— 连 git 子进程都不跑，皮肤收到 enabled=false 后写「已关闭」。
+    /// 之所以单独一个字段：用户多数时候只是想让看板清静，并不想丢掉「刚才谁提交了什么」这份数据；
+    /// 一关采集再开还得等下一轮轮询，切换起来很难受。
+    /// </summary>
+    public bool ShowPanel { get; set; } = true;
+
     /// <summary>轮询间隔（秒）。git log 是子进程，别调太小；60 秒足够体现「最近在做什么」。</summary>
     public int IntervalSec { get; set; } = 60;
 

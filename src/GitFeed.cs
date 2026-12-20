@@ -83,6 +83,7 @@ public sealed class GitFeed
         {
             at = at.ToString("O"),
             enabled = _cfg.Enabled,
+            show = _cfg.ShowPanel,
             intervalSec = _cfg.IntervalSec,
             generatedMs = 0,
             repos,

@@ -2,11 +2,17 @@
  * GIT 提交面板 —— 时间模块左侧整列（时钟顶 → 用量底）
  *
  * 数据契约（宿主写入 window.__AO_GIT__ 后派发 ao-git 事件）：
- *   { at, enabled, intervalSec,
+ *   { at, enabled, show, intervalSec,
  *     repos:    [{ name, path, branch, count, error }],
  *     timeline: [{ repo, shortSha, author, at, subject, add, del, files, merge }],
  *     stats:    { repos, total, today, week, lastAt } }
  *   timeline 已按时间倒序（最新在前）。
+ *
+ * 显示开关（托盘 → Git 仓库 → 显示 GIT 提交模块）：
+ *   宿主在文档创建阶段先写好 window.__AO_GIT_SHOW__（true / false）。
+ *   false 时本脚本根本不挂卡片；运行期切换走 window.__AO_GIT_SET_SHOW__(bool)，
+ *   摘 / 挂都不重新加载大屏。注意这是纯显示开关：__AO_GIT__ 照旧推送，
+ *   所以切回来时卡片立刻有数据。
  *
  * 版式（300×568，五段，每段回答一个问题）：
  *   ① 读数     最新一笔是什么            3.5 秒轮播
@@ -119,6 +125,45 @@
   var rotIdx = 0, rotTimer = 0, rafId = 0, lastT = 0, offset = 0;
   var heatPhase = 0;                 // 热力阵的扫描相位（0..1）
   var lastHeat = 0, lastDaily = 0;
+  var bound = false;                 // 窗口级监听只绑一次：卡片可以摘了再挂
+
+  /* ---------------- 显示开关 ---------------- */
+
+  /**
+   * 宿主注入的开关：window.__AO_GIT_SHOW__。
+   * 没注入（老宿主 / 离线渲染台）一律按「显示」处理，别把面板弄没。
+   */
+  function wantShow() { return window.__AO_GIT_SHOW__ !== false; }
+
+  /** 摘掉卡片：停掉动画与轮播，节点从舞台上移除，再把引用清空，省得挂第二张时撞车。 */
+  function teardown() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
+    if (box && box.parentElement) box.parentElement.removeChild(box);
+    box = null; headEl = null; nowEl = null; metaEl = null; subEl = null;
+    reposEl = null; dbar = null; dctx = null; hbar = null; hctx = null;
+    lastT = 0; rotIdx = 0; offset = 0;
+  }
+
+  /**
+   * 宿主调用：true = 挂上（有数据就立刻画），false = 摘掉。幂等。
+   * 挂的时候舞台可能还没排出来（刚 reload），所以失败就短延时重试几次。
+   */
+  var showTries = 0;
+  function setShown(on) {
+    // 开关自己也要落到同一面旗上：5 秒轮询靠它判断「该不该把卡片挂回来」，
+    // 只摘不记的话，下一次轮询又会把卡片挂回去。
+    window.__AO_GIT_SHOW__ = !!on;
+    if (on) {
+      if (mount()) { showTries = 0; render(); }
+      else if (showTries++ < 25) setTimeout(function () { if (wantShow()) setShown(true); }, 300);
+    } else {
+      showTries = 0;
+      teardown();
+    }
+    return on ? 'on' : 'off';
+  }
+  window.__AO_GIT_SET_SHOW__ = setShown;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -824,18 +869,31 @@
     if (STATIC) { offset = 0; heatPhase = 0; drawHeat(); drawDaily(0); lastT = 0; draw(0); }
     else rafId = requestAnimationFrame(draw);
 
-    window.addEventListener('resize', place);
-    window.addEventListener('ao-clock', place);
-    window.addEventListener('ao-calendar', place);
-    window.addEventListener('ao-usage', place);
+    // 摘了再挂不能重复绑：否则一次 resize 会触发 N 遍 place
+    if (!bound) {
+      bound = true;
+      window.addEventListener('resize', place);
+      window.addEventListener('ao-clock', place);
+      window.addEventListener('ao-calendar', place);
+      window.addEventListener('ao-usage', place);
+    }
     return true;
   }
 
   function boot() {
-    if (!mount()) return;
+    // 宿主说「不显示」就压根不挂：卡片位置会先按兜底值闪一帧，遮都遮不住。
+    if (wantShow()) mount();
+
     window.addEventListener('ao-git', render);
+    // 宿主只改 flag 没调函数时（比如手工在控制台里改）兜一下：flag 一开就把卡片挂回去
+    window.addEventListener('ao-git-show', function () {
+      if (wantShow() && !box) mount();
+      place();
+    });
+
     setInterval(function () {
       var d = window.__AO_GIT__;
+      if (!box) { if (wantShow()) mount(); return; }   // 切回显示时兜底挂回来
       if (d !== data) render();
       else if (box && data && data.at) {
         var age = (Date.now() - Date.parse(data.at)) / 1000;
