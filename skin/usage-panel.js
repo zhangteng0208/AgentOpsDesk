@@ -11,15 +11,15 @@
  *     { ok:true,  at:"2026-10-21T10:30:00+08:00", cmd:"…", ms:900,
  *       data:{ provider:"open-design", plan:{…}, codingPlan:{…}, account:{…} } }
  *     { ok:false, at:"…", cmd:"…", ms:900, err:"…", tail:"…" }
- *   data 就是 tools\od-usage.mjs 的原样输出。
+ *   data 就是宿主按 config.json 的 UsageCmd 跑出来那条命令的原样输出。
  *
- * 字段口径（来源见 tools\od-usage.mjs 顶部注释，别自己发挥）：
+ * 字段口径（来源见数据源脚本顶部注释，别自己发挥）：
  *   - codingPlan.percent 是**剩余**比例（remainingCredits / limitCredits），
- *     与火山方舟那套「已用」相反，接错会把告警色画反。
+ *     与「已用」口径相反，接错会把告警色画反。
  *   - codingPlan.resetAt 是 7 天额度窗口的刷新时刻，不是订阅到期时间。
  *   - plan.periodEnd 才是订阅周期结束（billing/snapshot 的 currentPeriodEnd）。
- *   - 火山方舟（arkcli）那一路已经不用了，面板不再渲染 ARK 分组；
- *     items[] 的旧渲染路径留着，只是现在没有数据源会走它。
+ *   - 皮肤只认形状、不认厂商：换数据源改宿主那边的 UsageCmd，这里按 provider 分支；
+ *     不认识的形状就明说「不认识」，绝不硬套成一张看着像额度的图。
  * ==========================================================================*/
 (function () {
   'use strict';
@@ -91,14 +91,6 @@
     "@media (max-width:1150px){.ao-usage{display:none}}"
   ].join("");
 
-  var PRODUCT = {
-    "agent-plan": "AGENT PLAN",
-    "agent-plan-team": "AGENT PLAN / TEAM",
-    "coding-plan": "CODING PLAN",
-    "coding-plan-team": "CODING PLAN / TEAM"
-  };
-  var PERIOD = { "5h": "5h", session: "时段", weekly: "周", monthly: "月" };
-  var ORDER = ["5h", "session", "weekly", "monthly"];
   var STALE_MS = 15 * 60 * 1000;   // 数据超过这么久没更新，面板整体压暗
 
   var box = null, body = null, foot = null, atEl = null, titleEl = null;
@@ -115,12 +107,6 @@
   /* ---------------- 格式化 ---------------- */
 
   function pad2(n) { return n < 10 ? "0" + n : String(n); }
-
-  /** 161.2287 -> "161.2"；整数就不带小数点 */
-  function num(v) {
-    if (typeof v !== "number" || !isFinite(v)) return "—";
-    return Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1);
-  }
 
   function pct(v) {
     return (typeof v === "number" && isFinite(v)) ? v.toFixed(1) + "%" : "—";
@@ -165,73 +151,6 @@
 
   /* ---------------- 渲染 ---------------- */
 
-  function oneRow(p) {
-    var f = el("div", "p");
-    f.appendChild(el("span", "lab", PERIOD[p.label] || p.label || "?"));
-
-    // percent 优先用后端给的；没有才由 used/total 反算
-    var v = (typeof p.percent === "number" && isFinite(p.percent))
-      ? p.percent
-      : (typeof p.used === "number" && typeof p.total === "number" && p.total
-        ? p.used / p.total * 100 : null);
-
-    var hot = v !== null && v >= 85;               // 快用完了：换成告警色并轻微呼吸
-    var bar = el("div", "bar" + (hot ? " hot" : ""));
-    var fill = el("span");
-    // 长度就是百分比本身（1fr 宽度的百分之几），按真实比例，不做任何美化缩放
-    if (v !== null) fill.style.width = Math.max(0, Math.min(100, v)) + "%";
-    bar.appendChild(fill);
-    f.appendChild(bar);
-    f.appendChild(el("span", "pc" + (hot ? " hot" : ""), pct(v)));
-
-    // 副行左边：AgentPlan 给绝对值（AFP）；CodingPlan 后端只给百分比，就明说只有百分比
-    var ex = el("div", "ex");
-    var left = el("span");
-    if (typeof p.used === "number" && typeof p.total === "number") {
-      left.textContent = num(p.used) + " / " + num(p.total) + " AFP";
-    } else {
-      left.textContent = "仅百分比";
-    }
-    var rt = el("span", "rt");
-    ex.appendChild(left);
-    ex.appendChild(rt);
-    f.appendChild(ex);
-
-    if (p.reset_at) {
-      rt.textContent = remainText(p.reset_at);
-      live.push({ node: rt, iso: p.reset_at });
-    }
-    return f;
-  }
-
-  function oneGroup(it) {
-    var g = el("div", "g");
-    var head = el("div", "gh");
-    head.appendChild(el("b", null, PRODUCT[it.product] || String(it.product || "?").toUpperCase()));
-
-    var tags = [];
-    if (it.edition) tags.push(it.edition);
-    if (it.tier) tags.push(it.tier);
-    if (it.seat_id) tags.push(it.seat_id);
-    head.appendChild(el("em", null, tags.join(" · ")));
-    g.appendChild(head);
-
-    // 桶级隔离：错误和「未订阅」都要如实说，不能拿别的桶的数据顶上
-    if (it.error) { g.appendChild(el("div", "msg", String(it.error))); return g; }
-    if (it.subscribed === false) { g.appendChild(el("div", "msg", "未订阅")); return g; }
-
-    var ps = (Array.isArray(it.periods) ? it.periods : [])
-      .filter(function (p) { return p && PERIOD[p.label]; })
-      .sort(function (a, b) { return ORDER.indexOf(a.label) - ORDER.indexOf(b.label); });
-
-    if (!ps.length) {
-      g.appendChild(el("div", "msg", "本期没有额度记录"));
-      return g;
-    }
-    ps.forEach(function (p) { g.appendChild(oneRow(p)); });
-    return g;
-  }
-
   /**
    * 从命令输出里挑出人能读的那句原因。
    *
@@ -254,11 +173,19 @@
     return t;
   }
 
-  /** 失败时给一条可执行的修复命令：这条命令的输出就是本面板唯一的数据源 */
-  function fixHint() {
-    var s = Array.prototype.join.call(arguments, " ").toLowerCase();
-    if (/session|cookie|登录态|过期|expired|401|403|unauthor/.test(s))
-      return "修复：node tools\\od-refresh.mjs --login";
+  /**
+   * 失败时给一条可执行的修复命令。
+   *
+   * 不在这里记任何厂商的命令：数据源自己会在报错里写 "please run `xxx`" 或
+   * "请运行 `xxx`"，把反引号里那句捞出来就是最准的修复方式；捞不到就不给，
+   * 免得像以前那样在皮肤里留一条早就作废的硬编码命令。
+   */
+  function fixHint(d) {
+    var s = [d && d.err, d && d.tail].filter(Boolean).join(" ");
+    var m = /(?:please run|请运行|请执行|run)\s*`([^`\n]{2,120})`/i.exec(s);
+    if (m) return "修复：" + m[1].trim();
+    m = /`([^`\n]{2,120})`/.exec(s);          // 报错里只带了反引号命令，也认
+    if (m) return "修复：" + m[1].trim();
     return "";
   }
 
@@ -351,7 +278,7 @@
     body.appendChild(g2);
 
     // 「额度 · 消耗」（余额 / 套餐 / 充值 / 今日 / 累计）按需求不展示，面板只留额度本体。
-    // 数据本身仍在 od-usage.mjs 的输出里（balance / consumption），要恢复就把这一段接回来；
+    // 数据本身仍在数据源的输出里（balance / consumption），要恢复就把这一段接回来；
     // money() 与 kv() 两个函数保留着，就是给这一步用的。
 
     foot.textContent = "";
@@ -389,35 +316,22 @@
       // 所以挑出能读的那句、必要时再给一条可执行的修复命令。
       var why = reason(d.tail);
       if (why) body.appendChild(el("div", "msg rs", why));
-      var fix = fixHint(d.err, why, d.tail);
+      var fix = fixHint(d);
       if (fix) body.appendChild(el("div", "msg fix", fix));
       foot.textContent = d.cmd || "";
       tickAll();
       return;
     }
 
-    // Open Design 走自己的装配：它没有 periods[]，只有订阅 + 一个额度池 + 账号级数字
+    // 目前只有一种形状：订阅 + 一个额度池 + 账号级数字
     if (raw && raw.provider === "open-design") { renderOD(raw, d); return; }
 
-    var items = Array.isArray(raw.items) ? raw.items : [];
-    if (!items.length) body.appendChild(el("div", "msg", "当前身份下没查到你订阅的套餐"));
-    items.forEach(function (it) { body.appendChild(oneGroup(it)); });
-
-    // 页脚两块：上一行「这是谁」，下一行「哪个档案 + 这次查询耗时」。
-    // 面板收窄到与时间看板同宽后，四段挤不到一行 —— 拆两行，比让省略号吃掉半截数字老实。
-    var v = raw.viewer || {};
-    var who = [];
-    if (v.auth_method) who.push(String(v.auth_method).toUpperCase());
-    if (v.user_name) who.push(String(v.user_name));
-    var tail = [];
-    if (v.profile) tail.push(String(v.profile));
-    if (d.ms) tail.push(d.ms + "ms");
-    foot.textContent = "";
-    foot.appendChild(el("span", null, who.join(" · ") || "—"));
-    if (tail.length) foot.appendChild(el("span", null, tail.join(" · ")));
-
+    // 不认识的形状：说实话，别硬画。多半是 UsageCmd 换了数据源、这块皮肤还没跟上。
+    body.appendChild(el("div", "msg",
+      "不认识的数据形状：" + (raw && raw.provider ? String(raw.provider) : "没写 provider")));
+    foot.textContent = d.cmd || "";
     tickAll();
-    place();   // 内容换了高度就重算居中位置（重新量，不能沿用挂载时的空高度）
+    place();
   }
 
   /** 只更新会随时间变的东西（时间戳、倒计时、过期变暗），不重建 DOM，避免条形重播动画 */

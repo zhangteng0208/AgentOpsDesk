@@ -234,7 +234,7 @@ public partial class MainWindow : Window
             Log.Info($"皮肤已注入：{Path.GetFileName(f)}（{js.Length} 字节）");
         }
 
-        // 数据源：跑配置里的命令（默认 tools\od-usage.mjs，输出 Open Design 额度 JSON）
+        // 数据源：跑 config.json 里的 UsageCmd（输出额度 JSON，形状由数据源决定）
         if (string.IsNullOrWhiteSpace(_cfg.UsageCmd))
         {
             Log.Info("配置里 UsageCmd 为空，不启动用量查询");

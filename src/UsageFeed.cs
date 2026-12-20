@@ -6,8 +6,8 @@ using System.Text.Json;
 namespace AgentOpsDesk;
 
 /// <summary>
-/// 「AI 用量」面板的数据源：跑一条命令（默认 <c>node\node.exe tools\od-usage.mjs</c>），
-/// 把结果整段交给页面去画。
+/// 「AI 用量」面板的数据源：跑配置里的 <c>UsageCmd</c> 那条命令，
+/// 把结果整段交给页面去画。宿主不认识任何具体厂商的输出格式。
 ///
 /// 这里刻意**不在 C# 侧给套餐字段建模**：Open Design 有订阅 + 额度池 + 账号级数字三坨，
 /// 将来接别的源字段形状又会不同 —— 交给皮肤按自己的数据形状渲染更不容易走样。
@@ -116,13 +116,15 @@ internal sealed class UsageFeed
     }
 
     /// <summary>把元信息和原始 JSON 拼成给页面的载荷；原始 JSON 是解析过的 JsonElement，会被原样嵌入。</summary>
-    private static string Wrap(string at, long ms, JsonElement? data, string? err, string? tail)
+    private string Wrap(string at, long ms, JsonElement? data, string? err, string? tail)
     {
         var o = new Dictionary<string, object?>
         {
             ["ok"] = err is null,
             ["at"] = at,
             ["ms"] = ms,
+            // 面板页脚显示「这次查的是什么」：换数据源时一眼能看出跑的还是旧命令
+            ["cmd"] = _cmd,
         };
         if (data.HasValue) o["data"] = data.Value;
         if (err is not null) o["err"] = err;
@@ -130,13 +132,12 @@ internal sealed class UsageFeed
         return JsonSerializer.Serialize(o, Opts);
     }
 
-    /// <summary>日志摘要：每个桶订没订、每档用了百分之几。用的是数据本身，不另算。</summary>
+    /// <summary>日志摘要：一眼看出订阅档位、余额、coding 额度、今日消耗。用的是数据本身，不另算。</summary>
     private static string Summarize(JsonElement root)
     {
         try
         {
-            // Open Design 版：没有 items[]，只有订阅 + 额度池 + 账号级数字。
-            // 日志里要能一眼看出「谁、余额多少、今天花了多少」，所以单独一条摘要。
+            // 当前唯一的数据形状：订阅 + 额度池 + 账号级数字，没有 items[]
             if (root.TryGetProperty("provider", out var prov) && prov.GetString() == "open-design")
             {
                 var b = root.TryGetProperty("balance", out var bl) ? bl : default;
@@ -158,33 +159,10 @@ internal sealed class UsageFeed
                 return string.Join("，", od);
             }
 
-            if (!root.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
-                return "返回里没有 items";
-
-            var parts = new List<string>();
-            foreach (var it in items.EnumerateArray())
-            {
-                var product = Str(it, "product") ?? "?";
-                string detail;
-
-                if (Str(it, "error") is { } er) detail = "错误：" + er;
-                else if (it.TryGetProperty("subscribed", out var sb) && sb.ValueKind == JsonValueKind.False) detail = "未订阅";
-                else
-                {
-                    var ps = new List<string>();
-                    if (it.TryGetProperty("periods", out var pd) && pd.ValueKind == JsonValueKind.Array)
-                        foreach (var pr in pd.EnumerateArray())
-                        {
-                            var label = Str(pr, "label") ?? "?";
-                            var percent = pr.TryGetProperty("percent", out var pc) && pc.ValueKind == JsonValueKind.Number
-                                ? pc.GetDouble().ToString("0.0") + "%" : "—";
-                            ps.Add($"{label} {percent}");
-                        }
-                    detail = ps.Count > 0 ? string.Join(" / ", ps) : "无额度记录";
-                }
-                parts.Add($"{product}（{detail}）");
-            }
-            return parts.Count > 0 ? string.Join("，", parts) : "空";
+            // 认不出的形状：把 provider 原样记下来，换数据源时日志里能直接看到差在哪
+            var name = root.TryGetProperty("provider", out var pn) && pn.ValueKind == JsonValueKind.String
+                ? pn.GetString() : "未写 provider";
+            return "不认识的数据形状：" + name;
         }
         catch
         {
