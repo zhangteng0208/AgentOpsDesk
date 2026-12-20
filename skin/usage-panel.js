@@ -214,6 +214,71 @@
   }
 
   /**
+   * 本机 DSH 用量面板。
+   *
+   * 数据形状：今日的工具调用 / 消息 / 会话数 + 工具榜 + 工作区分布，全部来自本机
+   * 会话日志，不联网。这里没有「额度」这个概念，所以一根进度条都不画——把调用次数
+   * 画成百分比会让人误读成剩余额度。工具榜用条形只是因为那是相对量，条长 = 占榜首比例。
+   */
+  function renderDSH(raw, d) {
+    if (titleEl) {
+      titleEl.textContent = "";
+      titleEl.appendChild(document.createTextNode("AI USAGE"));
+      titleEl.appendChild(el("i", null, "今日用量"));
+    }
+    var tot = raw.totals || {};
+    var stale = false;
+
+    var g1 = el("div", "g");
+    var gh = el("div", "gh");
+    gh.appendChild(el("b", null, "今日"));
+    gh.appendChild(el("em", null, raw.day ? String(raw.day).slice(5) + " · 本机日志" : "本机日志"));
+    g1.appendChild(gh);
+    g1.appendChild(kv("工具调用", String(tot.calls != null ? tot.calls : 0)));
+    g1.appendChild(kv("消息", String(tot.msgs != null ? tot.msgs : 0)));
+    var extra = "会话 " + (tot.sessions != null ? tot.sessions : 0);
+    if (tot.turns) extra += " · 轮次 " + tot.turns;
+    if (tot.failed) extra += " · 失败 " + tot.failed;
+    g1.appendChild(el("div", "msg rs", extra));
+    body.appendChild(g1);
+
+    var g2 = el("div", "g");
+    var top = Array.isArray(raw.top) ? raw.top.filter(function (x) { return x && x[0]; }) : [];
+    if (top.length) {
+      var max = Math.max.apply(null, top.map(function (x) { return Number(x[1]) || 0; })) || 1;
+      for (var i = 0; i < top.length && i < 4; i++) {
+        var name = String(top[i][0]);
+        var n = Number(top[i][1]) || 0;
+        var row = el("div", "p");
+        row.appendChild(el("span", "lab", name.length > 7 ? name.slice(0, 7) : name));
+        var bar = el("div", "bar");
+        var fill = el("span");
+        fill.style.width = Math.round((n / max) * 100) + "%";
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        row.appendChild(el("span", "pc", String(n)));
+        g2.appendChild(row);
+      }
+    } else {
+      g2.appendChild(el("div", "msg", "今天还没有工具调用"));
+      stale = true;
+    }
+    body.appendChild(g2);
+
+    foot.textContent = "";
+    var ws = raw.workspaces && raw.workspaces[0];
+    foot.appendChild(el("span", null, ws ? String(ws.name) + (raw.workspaces.length > 1 ? " 等 " + raw.workspaces.length + " 个" : "") : "—"));
+    var line2 = [];
+    if (d && d.at) line2.push("更新 " + when(d.at));
+    if (d && d.ms) line2.push(d.ms + "ms");
+    foot.appendChild(el("span", null, line2.join(" · ")));
+
+    box.classList.toggle("stale", stale);
+    tickAll();
+    place();
+  }
+
+  /**
    * Open Design 面板。
    *
    * 数据形状：一个订阅 + 一个 Coding Plan 额度池 + 一组账号级美元数字。所以这里
@@ -334,6 +399,7 @@
 
     // 目前只有一种形状：订阅 + 一个额度池 + 账号级数字
     if (raw && raw.provider === "open-design") { renderOD(raw, d); return; }
+    if (raw && raw.provider === "dsh-local") { renderDSH(raw, d); return; }
 
     // 不认识的形状：说实话，别硬画。多半是 UsageCmd 换了数据源、这块皮肤还没跟上。
     body.appendChild(el("div", "msg",
