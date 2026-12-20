@@ -379,6 +379,8 @@
   }
 
   function mount() {
+    // 没配数据源就整块不挂：留着会一直停在「正在读取套餐用量…」，看着像卡死。
+    if (window.__AO_USAGE_DISABLED__) return false;
     var stage = document.querySelector(".stage");
     if (!stage) return false;
     if (document.getElementById("aoUsage")) return true;

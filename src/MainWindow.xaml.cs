@@ -210,6 +210,12 @@ public partial class MainWindow : Window
         await Web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
             "window.__AO_GIT_SHOW__=" + (_gitCfg.ShowPanel ? "true" : "false") + ";");
 
+        // 没配 UsageCmd（没有数据源）时，用量卡片整块不挂：留着只会一直停在
+        // 「正在读取套餐用量…」，看着像卡死。和 GIT 开关一样在皮肤之前注入。
+        await Web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+            "window.__AO_USAGE_DISABLED__=" +
+            (string.IsNullOrWhiteSpace(_cfg.UsageCmd) ? "true" : "false") + ";");
+
         // 托盘是在 BootAsync 之前建的，那时 _gitCfg 还是默认值（仓库为空、勾选默认开）。
         // 配置读进来之后立刻重刷一次，菜单里的仓库清单和「显示 GIT 提交模块」的勾选才对得上。
         SyncGitMenu();
