@@ -210,10 +210,10 @@ public partial class MainWindow : Window
         await Web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
             "window.__AO_GIT_SHOW__=" + (_gitCfg.ShowPanel ? "true" : "false") + ";");
 
-        // 没配 UsageCmd（没有数据源）时，用量卡片整块不挂：留着只会一直停在
-        // 「正在读取套餐用量…」，看着像卡死。和 GIT 开关一样在皮肤之前注入。
+        // 没配 UsageCmd（没有数据源）时告诉皮肤「未接」，卡片照挂但不再显示
+        // 「正在读取套餐用量…」——那句会让人以为卡住了。接一条命令就自动恢复。
         await Web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-            "window.__AO_USAGE_DISABLED__=" +
+            "window.__AO_USAGE_NOSRC__=" +
             (string.IsNullOrWhiteSpace(_cfg.UsageCmd) ? "true" : "false") + ";");
 
         // 托盘是在 BootAsync 之前建的，那时 _gitCfg 还是默认值（仓库为空、勾选默认开）。

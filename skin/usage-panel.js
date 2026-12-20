@@ -304,6 +304,15 @@
     live = [];
 
     if (!d) {
+      // 没配数据源：卡片照挂，但说清是「没接」而不是「正在读」——后者看着像卡死。
+      // 接一条命令就自动变成正常额度图，不用改代码。
+      if (window.__AO_USAGE_NOSRC__) {
+        body.appendChild(el("div", "msg", "未接数据源"));
+        body.appendChild(el("div", "msg rs", "config.json 的 UsageCmd 为空：填一条输出额度 JSON 的命令即可"));
+        foot.textContent = "UsageCmd 未配置";
+        tickAll();
+        return;
+      }
       body.appendChild(el("div", "msg", "正在读取套餐用量…"));
       foot.textContent = "";
       return;
@@ -379,8 +388,6 @@
   }
 
   function mount() {
-    // 没配数据源就整块不挂：留着会一直停在「正在读取套餐用量…」，看着像卡死。
-    if (window.__AO_USAGE_DISABLED__) return false;
     var stage = document.querySelector(".stage");
     if (!stage) return false;
     if (document.getElementById("aoUsage")) return true;
