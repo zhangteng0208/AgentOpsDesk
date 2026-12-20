@@ -68,6 +68,14 @@
 - 邮件面板滚动刷新限制为 30fps；进程面板停用逐行 SVG 闪电描边的常驻动画，保留闪电纹理、扫光、数据跳变高亮和过渡反馈。
 - 实测应用及 WebView 相关进程的平均 CPU 占用由 16.47% 降至 7.45%（12 个逻辑核），降低约 54.8%；主要文字、图表、粒子和调度动效保持运行。
 
+## 未发布（本地：Usage 数据源改动，基于 v1.1.8 线）
+
+- `tools\dsh-usage.mjs` 改成**口径分派入口**：先试 Open Design 套餐额度，拿不到就退回本机 DSH 统计，并把退回原因写进 `sourceNote`。换数据源不用改 `config.json`、不用重启 —— 放上 `od-session.json` 下一次刷新就切过去。
+- 本机统计代码挪到 `tools\dsh-local.mjs`（内容不变），入口只做调度。
+- 修 `tools\od-usage.mjs` 对**真实响应**的解析：`billing/summary` 是扁平结构（`membershipTier` / `billingInterval` / `subscriptionStatus` / `subscriptionCurrentPeriodEnd` / `totalAvailableCreditsUsd`），以前只认嵌套的 `plan.*`，导致档位、周期、钱包全空。现在 `plan.tier=plus`、`interval=monthly`、`periodEnd`、`wallet.balanceUsd` 都能出来。
+- `od-usage` 额外输出 `balance.totalUsd` / `consumption.todayUsd` 别名，宿主日志摘要不用重编译就能显示余额与今日消耗。
+- 新增 `tools\od-capture.mjs`：在开了远程调试端口的 Edge 上等一次控制台登录，抓到会话 cookie 后自动探测 workspaceId，把 `{cookie, workspaceId}` 写进安装目录的 `od-session.json`（600 权限，已 gitignore）。Edge 127+ 的 cookie 是 app-bound 加密，读库读不出来，这是唯一可靠的取法。
+
 ## v1.1.7
 
 - 新增 `tools\od-usage.mjs`：读 Open Design 的套餐额度 —— 控制台会话可拿 5 小时 / 7 天窗口（`coding-plan-usage`）+ 账单摘要；只有 API Key 时退回钱包余额（该接口不开放 Coding Plan 窗口）。凭据放安装目录 `od-session.json`（已 gitignore），也认 `OD_API_KEY` / `OD_SESSION_COOKIE` / `OD_WORKSPACE_ID`。

@@ -152,19 +152,31 @@ async function main() {
       windows,
     };
     if (summary) {
+      // 真实响应是扁平的：membershipTier / billingInterval / subscriptionStatus /
+      // subscriptionCurrentPeriodEnd / balanceUsd / creditsPerUsd …；老版本可能套一层 data。
       const s = summary.data && typeof summary.data === 'object' ? summary.data : summary;
       const wsName = s.workspace && (s.workspace.name || s.workspace.slug);
       const money = s.wallet && (s.wallet.balanceUsd != null ? s.wallet.balanceUsd : s.wallet.balance);
-      const bal = s.balanceUsd != null ? s.balanceUsd : money;
+      const bal = s.balanceUsd != null ? s.balanceUsd : (s.totalAvailableCreditsUsd != null ? s.totalAvailableCreditsUsd : money);
       if (bal != null && Number.isFinite(Number(bal))) out.wallet = { balanceUsd: Number(bal), creditsPerUsd: perUsd };
-      const planName = s.plan && (s.plan.tier || s.plan.name || s.plan.slug);
+
+      const planName = (s.plan && (s.plan.tier || s.plan.name || s.plan.slug)) || s.membershipTier || usage.tier;
       if (planName) out.plan.tier = String(planName);
-      if (s.plan && s.plan.interval) out.plan.interval = String(s.plan.interval);
-      const pe = (s.plan && (s.plan.periodEnd || s.plan.currentPeriodEnd)) || s.periodEnd;
+      const interval = (s.plan && s.plan.interval) || s.billingInterval;
+      if (interval) out.plan.interval = String(interval);
+      const pe = (s.plan && (s.plan.periodEnd || s.plan.currentPeriodEnd)) || s.periodEnd
+        || s.subscriptionCurrentPeriodEnd || s.currentPeriodEnd;
       if (pe) out.plan.periodEnd = pe;
-      if (s.plan && s.plan.status) out.plan.status = String(s.plan.status);
+      const status = (s.plan && s.plan.status) || s.subscriptionStatus || s.subscriptionEntitlementStatus;
+      if (status) out.plan.status = String(status);
       if (s.creditsPerUsd) out.wallet = { ...(out.wallet || {}), creditsPerUsd: Number(s.creditsPerUsd) };
       if (wsName) out.account.name = String(wsName);
+
+      // 宿主日志摘要（UsageFeed.Summarize）读的是 balance.totalUsd / consumption.todayUsd，
+      // 这里按同一套键再写一份别名，免得为了换个字段名去重编译宿主。
+      if (out.wallet) out.balance = { totalUsd: out.wallet.balanceUsd };
+      const today = s.todayConsumedUsd != null ? Number(s.todayConsumedUsd) : NaN;
+      if (Number.isFinite(today)) out.consumption = { todayUsd: today };
     }
     if (!out.wallet) out.wallet = null;
     process.stdout.write(JSON.stringify(out) + '\n');
