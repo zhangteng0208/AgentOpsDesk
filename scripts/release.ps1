@@ -37,7 +37,7 @@ foreach ($dir in @('app', 'app\lib', 'app\sources', 'skin', 'node', 'tools')) {
 }
 foreach ($file in @('app\dsh-bridge.mjs', 'app\index.html', 'app\lib\core.mjs', 'app\lib\imap.mjs',
     'node\node.exe', 'tools\wecom-watch.ps1', 'tools\wecom-ocr.ps1', 'tools\wecom-crop.ps1',
-    'tools\dsh-usage.mjs')) {
+    'tools\dsh-usage.mjs', 'tools\od-usage.mjs')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $payload $file)
 }
 Get-ChildItem -LiteralPath (Join-Path $root 'app\sources') -Filter '*.mjs' -File |

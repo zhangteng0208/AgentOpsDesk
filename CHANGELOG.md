@@ -1,5 +1,11 @@
 # 更新日志
 
+## v1.1.7
+
+- 新增 `tools\od-usage.mjs`：读 Open Design 的套餐额度 —— 控制台会话可拿 5 小时 / 7 天窗口（`coding-plan-usage`）+ 账单摘要；只有 API Key 时退回钱包余额（该接口不开放 Coding Plan 窗口）。凭据放安装目录 `od-session.json`（已 gitignore），也认 `OD_API_KEY` / `OD_SESSION_COOKIE` / `OD_WORKSPACE_ID`。
+- 皮肤 open-design 分支改为**按窗口逐条**画（最紧的排最前，按剩余百分比、剩余/总额美元、重置倒计时），并补回钱包余额与周期结束行；只用 API Key 时显示一句说明，讲清为什么没有进度条。
+- 契约优先于猜测：窗口字段缺失的整条丢弃而不是补 0；一个窗口都没有就整次判失败，面板显示原因而不是 0%。
+
 ## v1.1.6
 
 - 新增本机数据源 `tools\dsh-usage.mjs`：读 `~/.dsh/sessions` 的会话日志，统计**今天**的工具调用、消息、会话/轮次/失败数、工具榜与工作区分布。不联网、不调任何厂商接口、不写 DSH 任何文件。

@@ -279,6 +279,38 @@
   }
 
   /**
+   * 一根额度行：标签 + 进度条（按**剩余**百分比画）+ 百分比 + 重置倒计时/剩余金额。
+   * 按剩余画是跟着控制台口径——同一个数字在两个界面不该有相反的观感。
+   */
+  function quotaRow(label, percent, resetAt, remainUsd, limitUsd) {
+    var left = Math.max(0, Math.min(100, percent));
+    var low = left <= 15;                         // 剩余不多：换告警色
+    var row = el("div", "p");
+    row.appendChild(el("span", "lab", label));
+    var bar = el("div", "bar" + (low ? " hot" : ""));
+    var fill = el("span");
+    fill.style.width = left + "%";
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    row.appendChild(el("span", "pc" + (low ? " hot" : ""), pct(left)));
+    var ex = el("div", "ex");
+    var note = el("span");
+    if (typeof remainUsd === "number" && isFinite(remainUsd)) {
+      note.textContent = money(remainUsd) + (typeof limitUsd === "number" && isFinite(limitUsd) ? " / " + money(limitUsd) : " 余");
+    }
+    var rt = el("span", "rt");
+    ex.appendChild(note);
+    ex.appendChild(rt);
+    row.appendChild(ex);
+    if (resetAt) {
+      var t = Date.parse(resetAt);
+      if (isFinite(t)) { rt.textContent = remainText(resetAt); live.push({ node: rt, iso: resetAt }); }
+      else rt.textContent = String(resetAt);
+    }
+    return row;
+  }
+
+  /**
    * Open Design 面板。
    *
    * 数据形状：一个订阅 + 一个 Coding Plan 额度池 + 一组账号级美元数字。所以这里
@@ -312,39 +344,35 @@
     // 组头省掉了：「CODING PLAN / 7 天额度」那一行是纯重复，而面板从 392 起、
     // HUD 在 714，可用只有 322px —— 省掉这一行正好把高度压回去。
     // 周期直接写进行的标签列。
-    if (cp && typeof cp.percent === "number") {
-      var left = Math.max(0, Math.min(100, cp.percent));
-      var low = left <= 15;                       // 剩余不多：换告警色
-      var rowP = el("div", "p");
-      rowP.appendChild(el("span", "lab", "7天"));
-      var bar = el("div", "bar" + (low ? " hot" : ""));
-      var fill = el("span");
-      fill.style.width = left + "%";
-      bar.appendChild(fill);
-      rowP.appendChild(bar);
-      rowP.appendChild(el("span", "pc" + (low ? " hot" : ""), pct(left)));
-      var ex = el("div", "ex");
-      var note = el("span");
-      if (cp.ageMin !== null && cp.ageMin > 45) {
-        note.textContent = "数据 " + (cp.ageMin >= 60 ? Math.round(cp.ageMin / 60) + " 小时" : cp.ageMin + " 分") + "前";
-        stale = true;
-      }
-      var rt = el("span", "rt");
-      ex.appendChild(note);
-      ex.appendChild(rt);
-      rowP.appendChild(ex);
-      g2.appendChild(rowP);
-      if (cp.resetAt) { rt.textContent = remainText(cp.resetAt); live.push({ node: rt, iso: cp.resetAt }); }
-      else if (cp.resetText) rt.textContent = cp.resetText;
+    var wins = cp && Array.isArray(cp.windows)
+      ? cp.windows.filter(function (w) { return w && typeof w.percent === "number"; })
+      : [];
+    if (wins.length) {
+      // 多个窗口（5 小时 / 7 天）各给一行：最紧的那个排最前，一眼看到会先卡住谁
+      wins.slice().sort(function (a, b) { return a.percent - b.percent; }).forEach(function (w) {
+        g2.appendChild(quotaRow(w.label || "窗口", w.percent, w.resetAt, w.remainingUsd, w.limitUsd));
+      });
+    } else if (cp && typeof cp.percent === "number") {
+      g2.appendChild(quotaRow(cp.label || "额度", cp.percent, cp.resetAt || cp.resetText, null, null));
     } else {
       g2.appendChild(el("div", "msg", "没有 Coding Plan 额度数据"));
       stale = true;
     }
+    if (cp && typeof cp.ageMin === "number" && cp.ageMin > 45) {
+      g2.appendChild(el("div", "msg rs",
+        "数据 " + (cp.ageMin >= 60 ? Math.round(cp.ageMin / 60) + " 小时" : cp.ageMin + " 分") + "前"));
+      stale = true;
+    }
     body.appendChild(g2);
 
-    // 「额度 · 消耗」（余额 / 套餐 / 充值 / 今日 / 累计）按需求不展示，面板只留额度本体。
-    // 数据本身仍在数据源的输出里（balance / consumption），要恢复就把这一段接回来；
-    // money() 与 kv() 两个函数保留着，就是给这一步用的。
+    // 钱包余额：没有窗口数据时（只用 API Key）这是唯一能给出的真实数字
+    if (raw.wallet && typeof raw.wallet.balanceUsd === "number" && isFinite(raw.wallet.balanceUsd)) {
+      var gw = el("div", "g");
+      gw.appendChild(kv("钱包", money(raw.wallet.balanceUsd)));
+      if (p.periodEnd) gw.appendChild(kv("周期至", whenShort(p.periodEnd)));
+      body.appendChild(gw);
+    }
+    if (raw.note) body.appendChild(el("div", "msg rs", String(raw.note)));
 
     foot.textContent = "";
     var who = [];
