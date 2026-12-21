@@ -134,10 +134,12 @@
     ".ao-proc .in>i.bg>.lt path{fill:none;vector-effect:non-scaling-stroke;",
     "stroke-linecap:round;stroke-linejoin:round}",
     ".ao-proc .in>i.bg>.lt path.g{stroke:color-mix(in srgb,var(--accent) 26%,transparent);stroke-width:3.4}",
+    /* 常驻描边动画会让浏览器每帧重栅格化 8 行 SVG，单这项就占约 1/3 个 CPU 核。
+       保留常亮和断续笔触，把生命周期反馈交给整行的低速扫光、数据更新和数值跳变。 */
     ".ao-proc .in>i.bg>.lt path.c{stroke:color-mix(in srgb,var(--accent) 88%,transparent);stroke-width:1.05;",
-    "stroke-dasharray:9 19;animation:ltRun 1.6s linear infinite,ltFlash 2.7s steps(1) infinite}",
+    "stroke-dasharray:9 19}",
     ".ao-proc .in>i.bg>.lt path.b{stroke:color-mix(in srgb,var(--accent) 50%,transparent);stroke-width:0.85;",
-    "stroke-dasharray:3 26;animation:ltRun 2.3s linear infinite}",
+    "stroke-dasharray:3 26}",
     "@keyframes ltRun{from{stroke-dashoffset:0}to{stroke-dashoffset:-56}}",
     "@keyframes ltFlash{0%,46%{opacity:.92}48%{opacity:.35}50%{opacity:1}52%{opacity:.55}54%,100%{opacity:.92}}",
     /* 榜首慢扫：5.5 秒一次，只在前三分之一时间真的在动。

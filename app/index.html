@@ -435,11 +435,13 @@ const matched = () => wfs.filter(w => w.q >= MT).length;
 
 let logN = 38;
 const feed = [];
+let feedRev = 0;               // 日志每次追加/清空才递增，DOM 渲染按修订号跳过无变化的重建
 const VERB = {read: '读取', build: '生成', check: '核验', review: '复核'};
 function log(verb, t, meta){
   feed.push({n: logN++, verb, text: `${VERB[verb] || verb} ${t.name}`,
     code: meta && meta.code, grp: meta && meta.grp, kind: meta && meta.kind, fail: !!(meta && meta.ok === false)});
   if (feed.length > 400) feed.shift();   // 留够历史，任务流能往上翻
+  feedRev++;
 }
 order.slice(8, 20).forEach((i, k) => log(['read', 'build', 'check', 'review'][k % 4], tasks[i]));
 
@@ -640,7 +642,7 @@ async function pull(){
     if (d.epoch && String(d.epoch) !== poll.epoch) {
       const restarted = !!poll.epoch;
       poll.epoch = String(d.epoch);
-      if (restarted) { poll.cursor = 0; feed.length = 0; logN = 1; feedFollow = true; resetParticlesOnRestart(); }
+      if (restarted) { poll.cursor = 0; feed.length = 0; feedRev++; logN = 1; feedFollow = true; resetParticlesOnRestart(); }
     }
     replaceAll(d);
     if (Array.isArray(d.snippets)) liveSnippets = d.snippets;
@@ -664,7 +666,7 @@ async function pull(){
       if (added.length) focusNew(added[0].code);   // 新会话登场 → 放大 + 高亮
     }
 
-    if (!wasLive) { feed.length = 0; logN = 1; poll.cursor = 0; feedFollow = true; }   // 丢掉演示期的假日志
+    if (!wasLive) { feed.length = 0; feedRev++; logN = 1; poll.cursor = 0; feedFollow = true; }   // 丢掉演示期的假日志
     // 事件流单独兜：它挂了不该把已经拿到的 state 一起作废
     let evs = [];
     try {
@@ -729,7 +731,7 @@ function fmtAgo(ms){
 function renderWorkflowStatus(){
   const ul = $('#wfStatus');
   if (!ul) return;
-  ul.innerHTML = wfs.map(w => {
+  const html = wfs.map(w => {
     const failFresh = w.fails > 0 && w.lastFail && w.lastFail.at && (Date.now() - w.lastFail.at < 10 * 60000);
     // 停滞优先于忙碌：一个智能体卡了 15 分钟还挂着「未完成调用」，本质是停滞，不是忙
     const cls = failFresh ? 'fail' : w.stalled ? 'stall' : w.busy > 0 ? 'busy' : 'idle';
@@ -746,6 +748,7 @@ function renderWorkflowStatus(){
       + `<span class="wname">${esc(w.name)}</span>`
       + `<span class="wst">${bits.join(' · ')}</span>${msg}</li>`;
   }).join('');
+  if (ul._renderHtml !== html) { ul._renderHtml = html; ul.innerHTML = html; }
 }
 
 function renderStats(){
@@ -765,7 +768,10 @@ function renderStats(){
         cell.classList.add('bump');
       }
     }
-    if (cell && typeof p === 'number') cell.style.setProperty('--p', String(Math.max(0, Math.min(1, p))));
+    if (cell && typeof p === 'number') {
+      const v = String(Math.max(0, Math.min(1, p)));
+      if (cell._p !== v) { cell._p = v; cell.style.setProperty('--p', v); }
+    }
   };
   const done = doneCount();
   put('s0', String(tasks.length), tasks.length, Math.min(1, tasks.length / 240));
@@ -782,11 +788,16 @@ function renderStats(){
 /* 任务流：渲染一屏 + 一段缓冲，容器可滚动。
    用户往上翻历史时停止自动跟底，点「↓ 最新」或滚回底部恢复。 */
 let feedFollow = true;
-function renderFeed(){
+let feedRenderSig = '';
+function renderFeed(force){
   const box = feedBoxEl;
   const boxH = (box ? box.clientHeight : feedEl.clientHeight) || 180;
   const visible = Math.max(4, Math.ceil(boxH / 13.5));
   const winLen = Math.max(visible + 60, 120);      // 多留一段，够滚着看
+  const sig = `${feedRev}|${winLen}`;
+  // 没有新日志、窗口也没改尺寸：保留现有节点和滚动位置，不白白重建一百多行 DOM。
+  if (!force && sig === feedRenderSig) return;
+  feedRenderSig = sig;
   const rows = [];
   let lastCode = null;
   for (const e of feed.slice(-winLen)) {
@@ -819,13 +830,14 @@ function layoutAgents(){
 }
 function renderAgents(){
   layoutAgents();
-  agentsEl.innerHTML = agents.map(a => {
+  const html = agents.map(a => {
     const t = a.task >= 0 ? tasks[a.task] : null;
     const st = t ? `${t.id} · ${t.prog < 0.35 ? 'reading' : t.prog < 0.75 ? 'working' : 'running'}` : 'idle';
     const srcTag = (mixMode && a.src) ? String(a.src).slice(0, 1).toUpperCase() + '·' : '';
     const pop = focus && focus.code === a.code && simT < focus.until ? ' pop' : '';
     return `<li class="${t ? 'busy' : 'idle'}${pop}"><span class="n">${esc(a.code)}</span><span class="r">${esc(a.name)}</span><span class="b"><b><i style="width:${t ? Math.max(4, t.prog * 100).toFixed(0) : 0}%"></i></b><small>${esc(srcTag + st)}</small></span></li>`;
   }).join('');
+  if (agentsEl._renderHtml !== html) { agentsEl._renderHtml = html; agentsEl.innerHTML = html; }
 }
 function renderAll(){ renderStats(); renderFeed(); renderAgents(); renderWorkflowStatus(); if (hoverHub >= 0) showTip(); }
 
@@ -900,7 +912,8 @@ function renderCode(){
   codeEl.innerHTML = html;
 }
 function typeTick(){
-  if (hold > 0) { if (--hold === 0) nextCodeSet(); renderCode(); return; }
+  // 停顿期间画面没有变化：不要每 34ms 重写同一段高亮 HTML 和闪烁光标。
+  if (hold > 0) { if (--hold === 0) { nextCodeSet(); renderCode(); } return; }
   if (linePause > 0) { linePause--; return; }
   cc += Math.random() < 0.3 ? 2 : 1;
   if (cc >= cset.lines[cl].length) {
@@ -912,10 +925,10 @@ function typeTick(){
 }
 
 /* ================= 5. 主舞台 ================= */
-const stage = $('#stage'), sc = $('#sc'), sctx = sc.getContext('2d'), tip = $('#tip');
+const stage = $('#stage'), sc = $('#sc'), sctx = sc.getContext('2d', {alpha: false}), tip = $('#tip');
 let W = 1, H = 1, DPR = 1, G = null, layThreads = null, layRing = null;
 let hubs = [], pulses = [], blocks = [], streaks = [], blockFS = 8, blockLH = 11;
-let agentNodes = [], agentLinks = [], hubCounts = [0, 0, 0, 0, 0];   // 真实智能体节点 + 父子边
+let agentNodes = [], agentLinks = [], agentNodeMap = new Map(), hubCounts = [0, 0, 0, 0, 0];   // 真实智能体节点 + 父子边
 let hoverHub = -1, needs = true, stageDirty = true, panelsNeed = true;
 let hubWf = [];                    // 槽位 → 工作区下标，一一对应，数量随工作区变
 let hubCh = [];   // 五个汇聚节点当前对应的工作流、上次切换时间
@@ -1042,11 +1055,12 @@ function buildAgentNodes(){
     const x = Math.max(26, inner * (0.20 + 0.20 * (((i * 5) % 7) / 7)));
     return {code: a.code, name: a.name, x, y, depth: a.depth || 0, i};
   });
+  agentNodeMap = new Map(agentNodes.map(n => [n.code, n]));
 }
 
 function drawAgentGraph(c, t){
   if (!agentNodes.length) return;
-  const by = new Map(agentNodes.map(n => [n.code, n]));
+  const by = agentNodeMap;
   c.lineCap = 'round';
   // 父子连线（真实关系）+ 沿线流动的亮点
   for (const l of agentLinks) {
@@ -1068,17 +1082,23 @@ function drawAgentGraph(c, t){
     c.globalAlpha = 1;
     c.fillStyle = T.bg; c.strokeStyle = T.dark ? T.hi : T.line; c.lineWidth = on ? 1.6 : 0.9;
     c.beginPath(); c.arc(n.x, n.y, on ? 5 : 3.4, 0, TAU); c.fill(); c.stroke();
-    c.font = `700 ${on ? 9 : 8}px ${FONT}`;
-    const tw = c.measureText(n.code).width;
-    c.fillStyle = T.bg; c.fillRect(n.x + 5, n.y - 5.5, tw + 5, 11);   // 底衬，压在装饰线上也能看清
-    c.fillStyle = on ? T.ink : T.text;
-    c.globalAlpha = on ? 1 : 0.85;
-    c.fillText(n.code, n.x + 7, n.y);
     if (on) {
+      c.font = `700 9px ${FONT}`;
+      const tw = c.measureText(n.code).width;
+      c.fillStyle = T.bg; c.fillRect(n.x + 5, n.y - 5.5, tw + 5, 11);
+      c.fillStyle = T.ink; c.globalAlpha = 1;
+      c.fillText(n.code, n.x + 7, n.y);
       const k = Math.min(1, (t - focus.at) / 2.4);
       c.globalAlpha = 0.85 * (1 - k);
       c.strokeStyle = T.dark ? T.hot : T.line; c.lineWidth = 1.2;
       c.beginPath(); c.arc(n.x, n.y, 6 + k * 54, 0, TAU); c.stroke();
+    } else {
+      c.font = `700 8px ${FONT}`;
+      const tw = c.measureText(n.code).width;
+      c.fillStyle = T.bg; c.fillRect(n.x + 5, n.y - 5.5, tw + 5, 11);   // 底衬，压在装饰线上也能看清
+      c.fillStyle = T.text;
+      c.globalAlpha = 0.85;
+      c.fillText(n.code, n.x + 7, n.y);
     }
   }
   c.globalAlpha = 1;
@@ -1147,31 +1167,55 @@ function buildBlocks(){
   }
 }
 
+/* 环带文字的内容只随数据/主题/尺寸变化，不在每帧重新栅格化整圈代码。
+   每个块烘成一张离屏层，逐帧只旋转贴图；只有移动高亮行保留实时绘制。 */
+function buildBlockSprite(b, x0, maxW){
+  const wCss = Math.ceil(maxW + 6), hCss = Math.ceil(b.h + 5);
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(wCss * DPR); cv.height = Math.ceil(hCss * DPR);
+  const g = cv.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.font = `500 ${blockFS}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'top';
+  const left = x0 - 2, top = -b.h / 2 - 1;
+  if (b.type === 'bars') {
+    const rr = mulberry32(b.seed); g.fillStyle = T.text; g.globalAlpha = 0.9;
+    for (let i = 0; i < b.lines.length; i++) {
+      let x = x0; const lim = x0 + Math.min(maxW, G.narrow ? 34 : 64);
+      while (x < lim) {
+        const w = 2 + rr() * 9;
+        if (rr() < 0.62) g.fillRect(x - left, top + 2 + i * blockLH - top, Math.min(w, lim - x), blockLH * 0.55);
+        x += w + 1.5;
+      }
+    }
+  } else {
+    g.fillStyle = T.text;
+    for (let i = 0; i < b.lines.length; i++) {
+      g.globalAlpha = i === 0 && b.type !== 'table' && b.type !== 'grid' ? 1 : b.type === 'code' ? 0.8 : 0.62;
+      g.fillText(b.lines[i], x0 - left, -b.h / 2 + 2 + i * blockLH - top, maxW);
+    }
+  }
+  return {cv, left, top, w: wCss, h: hCss, widths: b.type === 'code' ? b.lines.map(s => g.measureText(s).width) : null, hi: null};
+}
+
 function drawBlocks(c, t){
   const {cx, cy, R1, R2} = G, rot = t * SPIN, band = R2 - R1, thVis = visAng(R1, 50);
-  c.font = `500 ${blockFS}px ${FONT}`; c.textBaseline = 'top';
   for (const b of blocks) {
     const th = wrapPI(b.th + rot);
     if (th > thVis || th < -thVis) continue;
     const x0 = R1 + 14 + (b.col ? band * 0.5 : 0) + b.ind * band * 0.04;
     const maxW = b.col || G.narrow ? Math.max(12, R2 - (G.narrow ? 34 : 54) - x0) : band * 0.45;
-    const y = -b.h / 2;
+    if (!b.sprite || b.sprite.maxW !== maxW) { b.sprite = buildBlockSprite(b, x0, maxW); b.sprite.maxW = maxW; }
+    const sp = b.sprite;
     c.save(); c.translate(cx, cy); c.rotate(th);
-    if (b.type === 'bars') {
-      const rr = mulberry32(b.seed); c.fillStyle = T.text; c.globalAlpha = 0.9;
-      for (let i = 0; i < b.lines.length; i++) { let x = x0; const lim = x0 + Math.min(maxW, G.narrow ? 34 : 64); while (x < lim) { const w = 2 + rr() * 9; if (rr() < 0.62) c.fillRect(x, y + 2 + i * blockLH, Math.min(w, lim - x), blockLH * 0.55); x += w + 1.5; } }
-    } else {
-      const hi = b.type === 'code' ? 1 + (((t * 0.6) | 0) + b.seed) % (b.lines.length - 1) : -1;
-      for (let i = 0; i < b.lines.length; i++) {
-        const ly = y + 2 + i * blockLH;
-        if (i === hi) {
-          const tw = Math.min(maxW, c.measureText(b.lines[i]).width) + 4;
-          c.globalAlpha = 1; c.fillStyle = T.text; c.fillRect(x0 - 2, ly - 1, tw, blockLH); c.fillStyle = T.band;
-        } else {
-          c.fillStyle = T.text; c.globalAlpha = i === 0 && b.type !== 'table' && b.type !== 'grid' ? 1 : b.type === 'code' ? 0.8 : 0.62;
-        }
-        c.fillText(b.lines[i], x0, ly, maxW);
-      }
+    c.globalAlpha = 1;
+    c.drawImage(sp.cv, sp.left, sp.top, sp.w, sp.h);
+    if (b.type === 'code') {
+      const hi = 1 + (((t * 0.6) | 0) + b.seed) % (b.lines.length - 1);
+      const ly = -b.h / 2 + 2 + hi * blockLH;
+      const tw = Math.min(maxW, sp.widths[hi]) + 4;
+      c.globalAlpha = 1; c.fillStyle = T.text; c.fillRect(x0 - 2, ly - 1, tw, blockLH);
+      c.fillStyle = T.band; c.font = `500 ${blockFS}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'top';
+      c.fillText(b.lines[hi], x0, ly, maxW);
     }
     c.restore();
   }
@@ -1184,6 +1228,22 @@ const labelVal = k => {
   if (LIVE && sz && sz.length) return sz[((k % sz.length) + sz.length) % sz.length];
   return (((k * 2654435761) >>> 0) % 360) + 20;
 };
+let wheelLabelSprites = new Map(), wheelLabelKey = '';
+function wheelLabelSprite(text, font){
+  const key = `${font}|${T.dim}|${DPR}`;
+  if (key !== wheelLabelKey) { wheelLabelSprites.clear(); wheelLabelKey = key; }
+  let sp = wheelLabelSprites.get(text);
+  if (sp) return sp;
+  sctx.save(); sctx.font = font; const tw = sctx.measureText(text).width; sctx.restore();
+  const pad = 1, px = parseFloat(font.match(/([0-9.]+)px/)[1]);
+  const wH = Math.ceil(tw) + pad * 2, hH = Math.ceil(px * 1.45) + pad * 2;
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(wH * DPR); cv.height = Math.ceil(hH * DPR);
+  const g = cv.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.font = font; g.fillStyle = T.dim; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(text, pad, hH / 2);
+  sp = {cv, w: wH, h: hH, tw, pad}; wheelLabelSprites.set(text, sp);
+  return sp;
+}
 function drawWheelMarks(c, t){
   const {cx, cy, R1, R2, narrow} = G, rot = t * SPIN;
   const p = new Path2D(), s1 = 6 / R1, t1 = visAng(R1, 12);
@@ -1199,12 +1259,12 @@ function drawWheelMarks(c, t){
   }
   c.globalAlpha = 0.55; c.lineWidth = 0.7; c.stroke(q);
   const s3 = (narrow ? 34 : 46) / R2;
-  c.globalAlpha = 1; c.fillStyle = T.dim; c.font = `${narrow ? 6 : 8}px ${FONT}`; c.textAlign = 'right'; c.textBaseline = 'middle';
+  c.globalAlpha = 1; const labelFont = `${narrow ? 6 : 8}px ${FONT}`;
   const fmtB = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n));
   for (let k = Math.ceil((-t2 - rot) / s3), e = Math.floor((t2 - rot) / s3); k <= e; k++) {
-    c.save(); c.translate(cx, cy); c.rotate(k * s3 + rot); c.fillText(`${fmtB(labelVal(k))} b`, R2 - 13, 0); c.restore();
+    const sp = wheelLabelSprite(`${fmtB(labelVal(k))} b`, labelFont);
+    c.save(); c.translate(cx, cy); c.rotate(k * s3 + rot); c.drawImage(sp.cv, R2 - 13 - sp.tw - sp.pad, -sp.h / 2, sp.w, sp.h); c.restore();
   }
-  c.textAlign = 'left';
 }
 
 /* --- 飞轮谱线：基础细线 + 荧光扇区 + 滑动亮段 --- */
@@ -1415,17 +1475,17 @@ function onPointer(e){
   if (!G) return;
   const r = sc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   let h = -1; hubs.forEach((hb, i) => { if (hubWf[i] >= 0 && Math.hypot(x - (hb.x - 6), y - hb.y) < 34) h = i; });
-  if (h !== hoverHub) { hoverHub = h; needs = true; }
+  if (h !== hoverHub) { hoverHub = h; needs = true; requestFrame(true); }
   if (h >= 0) showTip(); else tip.hidden = true;
 }
 sc.addEventListener('pointermove', onPointer);
 sc.addEventListener('pointerdown', onPointer);
-sc.addEventListener('pointerleave', () => { hoverHub = -1; tip.hidden = true; needs = true; });
+sc.addEventListener('pointerleave', () => { hoverHub = -1; tip.hidden = true; needs = true; requestFrame(true); });
 
 /* ================= 6. 粒子求解器 =================
    一个粒子 = 一条真实事件。粒子由事件生成、按寿命消失；流场只是把它们的运动画得好看。
    没有新事件时，回放最近 200 条（面板上会标「回放」），保证画面不空、且内容依然是真的。 */
-const pc = $('#pc'), pctx = pc.getContext('2d');
+const pc = $('#pc'), pctx = pc.getContext('2d', {alpha: false});
 let PW = 1, PH = 1, mode = 'advect', maxU = 0;
 const parts = [], vort = [];
 /* 粒子按动作上色：比例来自后端统计的真实 verb 分布 */
@@ -1443,7 +1503,8 @@ let leftMoves = 0;    // 回流粒子的向左移动次数
 let backflow = 0;     // 生成过多少个回流粒子（失败的调用）
 let lastEmitted = null;   // 上一条被转成粒子的事件，用来判断「前后两条有没有关系」
 let restarts = 0;     // 检测到后端重启（epoch 变化）的次数
-const PART_MAX = 1800;
+const PART_MAX = 900;          // 真实事件的上限，避免突发流量把一帧的求解拖长
+const REPLAY_BUDGET = 360;     // 空闲回放只是背景，不参与“越多越好”的密度竞赛
 
 function pickVerb(){
   const tot = verbMix[0] + verbMix[1] + verbMix[2] + verbMix[3];
@@ -1540,7 +1601,7 @@ function onLiveEvent(ev){
 
 /** 空闲回放：没有新事件超过 3 秒，就按约 8 条/秒循环回放最近 200 条 */
 function particleTick(){
-  if (paused) return;
+  if (paused || document.hidden) return;
   const now = performance.now();
   if (now - lastLiveAt < 3000) return;
   if (!evtRing.length) {
@@ -1549,7 +1610,9 @@ function particleTick(){
     return;
   }
   replayOn = true;
-  if (now - (particleTick._at || 0) < 12) return;   // 约 160 条/秒（密度翻倍）
+  // 回放只是无新事件时的视觉背景：限住存活预算与发射频率，不再把几百条历史塞满求解器。
+  if (parts.length >= REPLAY_BUDGET) return;
+  if (now - (particleTick._at || 0) < 56) return;   // 约 18 条/秒
   particleTick._at = now;
   spawnFromEvent(evtRing[replayIdx % evtRing.length], true);
   replayIdx++;
@@ -1673,17 +1736,31 @@ function stepP(dt, tt){
   c.globalAlpha = 1;
 }
 function addVortex(x, y){ vort.push({x, y, life: 1}); if (vort.length > 4) vort.shift(); }
-pc.addEventListener('pointerdown', e => { const r = pc.getBoundingClientRect(); addVortex(e.clientX - r.left, e.clientY - r.top); panelsNeed = true; });
+pc.addEventListener('pointerdown', e => { const r = pc.getBoundingClientRect(); addVortex(e.clientX - r.left, e.clientY - r.top); panelsNeed = true; requestFrame(true); });
 pc.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addVortex(PW * (0.2 + Math.random() * 0.6), PH * (0.2 + Math.random() * 0.6)); } });
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
-  if (b.dataset.m === 'rerun') { clearParticles(); replayIdx = 0; panelsNeed = true; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 350); return; }
+  if (b.dataset.m === 'rerun') { clearParticles(); replayIdx = 0; panelsNeed = true; requestFrame(true); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 350); return; }
   mode = b.dataset.m; panelsNeed = true;
+  requestFrame(true);
   document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x.dataset.m === mode));
 }));
 
 /* ================= 7. 主循环与控制 ================= */
-let simT = 0, last = performance.now(), paused = false;
-function setPaused(p){ paused = p; pauseBtn.textContent = p ? '继续' : '暂停'; pauseBtn.setAttribute('aria-pressed', String(p)); needs = true; }
+let simT = 0, last = performance.now(), paused = false, rafId = 0, lastPaint = last;
+const FRAME_MS = 1000 / 30;    // 桌面常驻动效 30fps 足够；原来是每 rAF（约 60fps）整幅重绘
+let paintFrames = 0;
+function requestFrame(oneShot = false) {
+  if (rafId || document.hidden || FILEMODE || (paused && !oneShot)) return;
+  rafId = requestAnimationFrame(frame);
+}
+function setPaused(p){
+  paused = p;
+  pauseBtn.textContent = p ? '继续' : '暂停';
+  pauseBtn.setAttribute('aria-pressed', String(p));
+  needs = true;
+  if (!p) last = performance.now();
+  requestFrame(true);           // 暂停时只再画最后这一帧，不再空转 rAF
+}
 pauseBtn.addEventListener('click', () => setPaused(!paused));
 /* 切换数据源：改 URL 上的 ?source= 并整页重载，最小改动、不引入状态同步问题 */
 const srcSelEl = $('#srcSel');
@@ -1708,14 +1785,20 @@ if (feedJumpEl) feedJumpEl.addEventListener('click', feedToBottom);
 
 themeBtn.addEventListener('click', () => { root.dataset.theme = isDark() ? 'light' : 'dark'; });
 document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); setPaused(!paused); } });
-function onTheme(){ readTheme(); stageDirty = true; panelsNeed = true; }
+function onTheme(){ readTheme(); stageDirty = true; panelsNeed = true; requestFrame(true); }
 new MutationObserver(onTheme).observe(root, {attributes: true, attributeFilter: ['data-theme']});
 darkMQ.addEventListener('change', onTheme);
 
 function frame(now){
-  requestAnimationFrame(frame);
-  const real = Math.min(0.05, (now - last) / 1000); last = now;
+  rafId = 0;
+  if (document.hidden || FILEMODE) return;
+  const elapsed = now - lastPaint;
+  const urgent = stageDirty || needs || panelsNeed;
+  if (elapsed < FRAME_MS - 1 && !(paused && urgent)) { requestFrame(); return; }
+  lastPaint = now;
+  const real = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
   const dt = paused ? 0 : real; simT += dt;
+  paintFrames++;
   try {
     if (stageDirty) { layoutStage(); stageDirty = false; needs = true; }
     if (dt > 0 || needs) { drawStage(simT, dt); needs = false; }
@@ -1724,6 +1807,7 @@ function frame(now){
       panelsNeed = false;
     }
   } catch (err) { console.error(err); }
+  requestFrame();
 }
 
 function hudTick(){
@@ -1747,12 +1831,22 @@ function cycleHi(){ cells.forEach((el, i) => el.classList.toggle('on', i === hiI
 const ro = new ResizeObserver(entries => {
   for (const e of entries) {
     if (e.target === stage) stageDirty = true;
-    else if (e.target.id === 'pcBox') { const oldPW = PW, oldPH = PH; [PW, PH] = fitCv(pc, pctx); rescaleParticles(oldPW, oldPH); for (let k = 0; k < 4; k++) stepP(1 / 60, simT); }
+    else if (e.target.id === 'pcBox') { const oldPW = PW, oldPH = PH; [PW, PH] = fitCv(pc, pctx); rescaleParticles(oldPW, oldPH); }
   }
-  renderFeed(); needs = true; panelsNeed = true;
+  // 只缩放/标脏，下一次显示帧统一重画；原来的四次 stepP 会在拖窗口时平白推进物理四帧。
+  renderFeed(true); needs = true; panelsNeed = true; requestFrame(true);
 });
 [stage, $('#pcBox')].forEach(el => ro.observe(el));
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { stageDirty = true; panelsNeed = true; });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { stageDirty = true; panelsNeed = true; requestFrame(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+  } else {
+    last = performance.now(); lastPaint = 0; needs = true; panelsNeed = true;
+    clockTick(); requestFrame(true);
+  }
+});
 
 /* 大屏/看板场景可以直接锁主题：index.html?theme=dark 或 ?theme=light */
 try {
@@ -1781,20 +1875,20 @@ renderCode(); clockTick(); cycleHi();
 setPaused(reduce);
 let lastTryAt = 0;
 setInterval(() => {
-  if (paused) return;
+  if (paused || document.hidden) return;
   if (LIVE) { pull(); return; }
   // 演示模式：照常跑模拟数据，同时每 5 秒再试一次后端（服务晚启动也能自己接上）
   step();
   const now = Date.now();
   if (now - lastTryAt > 5000) { lastTryAt = now; pull(); }
 }, CONFIG.pollMs || 900);
-setInterval(() => { if (!paused) hudTick(); }, 300);
-setInterval(clockTick, 1000);
-setInterval(() => { if (!paused) cycleHi(); }, 4500);
-setInterval(() => { if (!paused && !LIVE) switchHub(); }, 2400);
-setInterval(() => { if (!paused) typeTick(); }, 34);
-setInterval(particleTick, 12);   // 空闲回放 / 无数据时的中性背景
-setInterval(() => { if (!paused && PW > 1) addVortex(PW * (0.2 + Math.random() * 0.6), PH * (0.2 + Math.random() * 0.6)); }, 9000);
+setInterval(() => { if (!paused && !document.hidden) hudTick(); }, 300);
+setInterval(() => { if (!document.hidden) clockTick(); }, 1000);
+setInterval(() => { if (!paused && !document.hidden) cycleHi(); }, 4500);
+setInterval(() => { if (!paused && !document.hidden && !LIVE) switchHub(); }, 2400);
+setInterval(() => { if (!paused && !document.hidden) typeTick(); }, 50);
+setInterval(particleTick, 28);   // 空闲回放 / 无数据时的中性背景（内部再受预算与发射间隔约束）
+setInterval(() => { if (!paused && !document.hidden && PW > 1) addVortex(PW * (0.2 + Math.random() * 0.6), PH * (0.2 + Math.random() * 0.6)); }, 9000);
 setTimeout(hudTick, 500);
 
 /* 只读调试钩子：测试和排查用，不改任何状态 */
@@ -1819,6 +1913,7 @@ try {
     ringSignature,     // 给测试直接算签名
     rescaleParticles,  // 供测试验证「缩放时粒子按比例变换」
     setPaused,         // 测试里冻结画面，便于对比缩放前后
+    frameStats() { return {frames: paintFrames, particles: parts.length, paused, hidden: document.hidden, budget: REPLAY_BUDGET, max: PART_MAX, targetFps: Math.round(1000 / FRAME_MS)}; },
     get epoch() { return poll.epoch; },
     /* 粒子面板：每个粒子都来自一条真实事件，这里可以核对 */
     particleStats() {
@@ -1871,7 +1966,7 @@ try {
   };
 } catch (e) { /* 没有 window 就算了 */ }
 
-requestAnimationFrame(frame);
+requestFrame();
 })();
 </script>
 

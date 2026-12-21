@@ -252,6 +252,8 @@
     rafId = 0;
     if (!contentH) return;
     if (!lastT) lastT = now;
+    // 15px/s 的慢速滚动不需要每次 vsync 都改 DOM。限到 30fps，避免整页合成器被邮件一条动画驱到 60fps。
+    if (now - lastT < 1000 / 30 - 1) { rafId = requestAnimationFrame(tick); return; }
     var dt = Math.min(0.1, (now - lastT) / 1000);
     lastT = now;
     y += SPEED * dt;
