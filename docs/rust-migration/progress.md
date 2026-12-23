@@ -36,12 +36,12 @@ AgentOpsDesk.exe（Rust / tao + Wry）
 
 ## 3. 正式实例与发布物
 
-- 根 `AgentOpsDesk.exe`：8,743,936 字节，SHA-256 `6CCFBBA2C98953ECBC3C75BD5D1E272934E0978C8B69154EF5A627ED4F45C9EC`，与发布 payload 一致。
-- 根 `AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `B2ACB58042CDBA2BAE2618B00DDF16D580D2956A6B76782A88A11BB37CC982E2`，与发布 payload 一致。
-- `_dist\v1.1.11\AgentOpsDesk-win-x64.zip`：4,043,796 字节，SHA-256 `e2d2f3140eb1848ca044dac1811030ced504f572bf4f006eddae837decb52894`，与同名 `.sha256` 一致。包内 16 个文件：两 Rust EXE、页面、10 个皮肤和 3 个企微辅助脚本；没有 `.mjs`、`.dll`、`.pdb`、`node.exe`。
+- 根 `AgentOpsDesk.exe`：8,743,936 字节，SHA-256 `ae035d3f2d2d280c6e889cfeb092c5f1e9ee218284e902458d7cc627cb2f9e18`，与从 GitHub Release 下载并解压的 payload 一致。
+- 根 `AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `6dc5390b1c89052896f7734166bfd4ca336abf33ae8f6eb5c084e23ed839f818`，与 GitHub Release 解压的 payload 一致。
+- `_dist\v1.1.11\AgentOpsDesk-win-x64.zip`：4,043,797 字节，SHA-256 `1a1ca9c8648b3ec6d37bdfc8c0a383d753f2b0d5a1ec66aededd0177bdf72ea1`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 16 个文件：两 Rust EXE、页面、10 个皮肤和 3 个企微辅助脚本；没有 `.mjs`、`.dll`、`.pdb`、`node.exe` 或本机配置。
 - v1.1.11 已发布到 [GitHub Releases](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11)，上传 ZIP 与 `.sha256` 两个资产；此前阶段性的 v1.1.10 交付记录仍保留在 CHANGELOG 和 `v1.1.10.md`。
-- 最终真实运行 PID 3776（2026-12-23 15:45:56 起）：独占监听 `127.0.0.1:8778`，进程内运行原生桥，没有 Node 桥进程；完整保留 `Interactive=true`，桌面层日志为“鼠标可交互/图标层之上”，`attached=true`。实屏确认任务、系统、进程、天气、Git、日历、额度、邮件状态、工作流等面板与动画正常；`get-process` 只看到本机无关的 DSH Node 进程。最终图见上，未开放诊断端口。
-- 旧版回退：`_backup-rust-dshcache-v1.1.11-pre\AgentOpsDesk.exe` 保存加入磁盘缓存但尚未升级为最终版本号的 Rust 构建；`_backup-rust-node-bridge-20261223-1228` 为前一版 Rust+Node 入口；`_backup-rust-cutover-20261223-1110` 为 .NET 宿主及依赖；`_backup-rust-page24-20261223-1454` 为原生桥、尚未收紧页面帧率的 Rust 版本。均未删除。v1.1.10 的 82 项通过记录及发布物摘要为上一轮历史基线。
+- 最终真实运行 PID 13640（2026-12-23 16:06:04 起，已换为 GitHub Release 发布的构建）：独占监听 `127.0.0.1:8778`，进程内运行原生桥，没有 Node 桥进程；完整保留 `Interactive=true`，桌面层日志为“鼠标可交互/图标层之上”，`attached=true`。重启后桥接 1.067 秒就绪，页面与三源数据就绪，用量/Git/天气采集与“当前已是最新版本 v1.1.11”正常。此前 PID 3776 的实屏及整树分析见上，最终图未开放诊断端口。
+- 旧版回退：`_backup-rust-v1.1.11-pre-published` 保存结构化验收和截图时运行的 v1.1.11 候选构建；`_backup-rust-dshcache-v1.1.11-pre\AgentOpsDesk.exe` 保存加入磁盘缓存但尚未升级为最终版本号的 Rust 构建；`_backup-rust-node-bridge-20261223-1228` 为前一版 Rust+Node 入口；`_backup-rust-cutover-20261223-1110` 为 .NET 宿主及依赖；`_backup-rust-page24-20261223-1454` 为原生桥、尚未收紧页面帧率的 Rust 版本。均未删除。v1.1.10 的 82 项通过记录及发布物摘要为上一轮历史基线。
 
 ## 4. 性能复测
 
@@ -62,10 +62,11 @@ AgentOpsDesk.exe（Rust / tao + Wry）
 | 同一构建退出重启，恢复磁盘缓存 | 0.798 s | 2.272 s | 另一次样本；桥约 26 倍、页面约 13 倍提速 |
 | 最终 v1.1.11 正式二进制再次从关闭到启动 | 0.776 s | 2.493 s | PID 3776；桥就绪与恢复一致，差异主要在 WebView/机器负载 |
 | 最终 v1.1.11 带缓存、可交互桌面模式 | 1.315 s | 5.609 s | 同为最终二进制的另一次样本；UI 与桌面挂载正常 |
+| GitHub Release 发布的 v1.1.11 二进制重启 | 1.067 s | 9.048 s | PID 13640；本机重建的发布产物，桥接保持约 1 秒，本次 WebView 初始化较慢 |
 
 页面加载是日志给出的真实 ready 时间，包含 WebView2 创建、皮肤初始化等；桥接就绪是进程内缓存恢复完成并可服务的时刻。多次热启动桥接约 0.8–1.3 s，页面约 2.3–5.6 s，差异主要来自 WebView 与机器负载，不把最佳一次当作固定保证。
 
-最终权威版本落地后，PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒，平均约 0.054 core，工作集约 57 MB；同期缓存只写入有新增事件的记录。该数字只覆盖 Rust 主进程（含进程内桥）；没有把系统其他进程的时间算入，也没有把早期构建的 WebView 数字冒充本版全树复测。
+v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒，平均约 0.054 core，工作集约 57 MB。换成 GitHub Release 发布的构建后，PID 13640 在 15.019 秒内宿主 CPU 时间增加 0.703 秒，平均约 0.047 core，工作集约 59 MB。该数字只覆盖 Rust 主进程（含进程内桥）；没有把系统其他进程的时间算入，也没有把早期构建的 WebView 数字冒充本版全树复测。
 
 ### v1.1.10 历史整树对照
 
