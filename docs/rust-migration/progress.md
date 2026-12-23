@@ -1,7 +1,7 @@
 # AgentOps Desk Rust 迁移：交付记录
 
 > 验收日期：2026-12-23；分支：`rust-migration`；workspace 版本：`1.1.11`。
-> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动；v1.1.11 通过 GitHub Release 发布。
+> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动；v1.1.11 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11)。
 
 ## 1. 迁移后的实际架构
 
@@ -32,13 +32,14 @@ AgentOpsDesk.exe（Rust / tao + Wry）
 | 桌面层 | 正式实例命中 `attached=true`，HWND 作为桌面层可见子窗口存在；实屏 `PrintWindow` 成功，见 [runtime-evidence.png](../../rust/runtime-evidence.png) |
 | 托盘/主题/注入/定时 | 宿主发射与日志验证页面加载、完整皮肤渲染；交互式菜单、手动检查更新、Git/天气/配色等行为由编译后的同一宿主实现。没有把每个菜单动作都伪报为人工点击验收，冷门手动交互仍需实际使用确认 |
 | 性能与退出 | 最终 release 打包冒烟退出码 0，真实看板约 1.03 秒完成 IPC 握手；最终正式实例 15.05 秒整树采样见下。旧版 162 秒退出由企微 watcher 阻塞导致，已修复为可控停止并加入线程 join |
-| 更新下载/校验/替换 | 检查真实 GitHub Release；20 秒联网超时、仅正式版、双资产、600MB 包/1.5GB 展开上限、SHA-256、安全解压。离线事务验收：替换成功 exit 0、升级重启失败 exit 11 自动回滚，备份与清理按预期；v1.1.11 尚未发布，未执行“下载本机新版本并替换正式盘”的真升级 |
+| 更新下载/校验/替换 | 检查真实 GitHub Release；20 秒联网超时、仅正式版、双资产、600MB 包/1.5GB 展开上限、SHA-256、安全解压。离线事务验收：替换成功 exit 0、升级重启失败 exit 11 自动回滚，备份与清理按预期。v1.1.11 发布前尚未执行“通过在线更新下载本机新版本并替换正式盘”的端到端升级；正式盘由本轮本地发布构建直接切换。 |
 
 ## 3. 正式实例与发布物
 
 - 根 `AgentOpsDesk.exe`：8,743,936 字节，SHA-256 `6CCFBBA2C98953ECBC3C75BD5D1E272934E0978C8B69154EF5A627ED4F45C9EC`，与发布 payload 一致。
 - 根 `AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `B2ACB58042CDBA2BAE2618B00DDF16D580D2956A6B76782A88A11BB37CC982E2`，与发布 payload 一致。
 - `_dist\v1.1.11\AgentOpsDesk-win-x64.zip`：4,043,796 字节，SHA-256 `e2d2f3140eb1848ca044dac1811030ced504f572bf4f006eddae837decb52894`，与同名 `.sha256` 一致。包内 16 个文件：两 Rust EXE、页面、10 个皮肤和 3 个企微辅助脚本；没有 `.mjs`、`.dll`、`.pdb`、`node.exe`。
+- v1.1.11 已发布到 [GitHub Releases](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11)，上传 ZIP 与 `.sha256` 两个资产；此前阶段性的 v1.1.10 交付记录仍保留在 CHANGELOG 和 `v1.1.10.md`。
 - 最终真实运行 PID 3776（2026-12-23 15:45:56 起）：独占监听 `127.0.0.1:8778`，进程内运行原生桥，没有 Node 桥进程；完整保留 `Interactive=true`，桌面层日志为“鼠标可交互/图标层之上”，`attached=true`。实屏确认任务、系统、进程、天气、Git、日历、额度、邮件状态、工作流等面板与动画正常；`get-process` 只看到本机无关的 DSH Node 进程。最终图见上，未开放诊断端口。
 - 旧版回退：`_backup-rust-dshcache-v1.1.11-pre\AgentOpsDesk.exe` 保存加入磁盘缓存但尚未升级为最终版本号的 Rust 构建；`_backup-rust-node-bridge-20261223-1228` 为前一版 Rust+Node 入口；`_backup-rust-cutover-20261223-1110` 为 .NET 宿主及依赖；`_backup-rust-page24-20261223-1454` 为原生桥、尚未收紧页面帧率的 Rust 版本。均未删除。v1.1.10 的 82 项通过记录及发布物摘要为上一轮历史基线。
 
@@ -89,5 +90,5 @@ AgentOpsDesk.exe（Rust / tao + Wry）
 1. **AI 用量外部命令**：当前机器 `UsageCmd` 仍指向已有 `node\node.exe tools\od-usage.mjs`，因此该外部命令触发时 Node 只是用户配置的用量适配器，不存在常驻桥。新包不携带它；沿用该配置需保留脚本与运行时，或改为自己的命令。Rust 自身实现超时、进程回收与输出归一化。
 2. **企业微信可选辅助脚本**：通知 OCR/截屏排障仍调用 `tools\wecom-*.ps1`，由 Rust 监控生命周期并提供状态 API。它是可选集成的辅助工具，不是原来 Node HTTP 桥或主程序依赖；若要求字面意义上“全仓库零 PowerShell/外部命令”，这一步尚未完成。
 3. **磁盘链路速率**：原生系统面板已将链路速率设为 0（界面显示未知）；其他 CPU/内存/磁盘/网络字节计数正常。此小字段不等价于原 WMI 链路速率，如强依赖该标注需补网络适配器带宽查询。
-4. **更新发布**：v1.1.11 已重新构建最终产物、刷新 ZIP/SHA-256 并部署本机根入口，仍处于分支工作树，尚未 commit/push/GitHub release；真实在线下载安装及长时间休眠、远程桌面、Explorer 强制重启等场景仍属于发布后实机回归范围。
+4. **更新发布**：v1.1.11 已重新构建最终产物、刷新 ZIP/SHA-256、提交并推送源码、合并至 `main`、打标签并发布 GitHub Release，同时部署本机根入口；真实在线下载安装及长时间休眠、远程桌面、Explorer 强制重启等场景仍属于发布后实机回归范围。
 5. **回退兼容源码**：旧 `.mjs`、C# 文件保留作参考/对拍，默认构建与包均不使用。清理历史源码属于独立整理工作，不与运行栈切换混为一谈。
