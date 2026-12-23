@@ -1,0 +1,11 @@
+[package]
+name = "desk-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "AgentOps Desk 跨平台纯逻辑：配置、路径与页面协议"
+
+[dependencies]
+json5.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -40,6 +40,7 @@
 # Build products
 **/bin/
 **/obj/
+/rust/target/
 *.user
 *.suo
 *.pdb

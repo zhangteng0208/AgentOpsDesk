@@ -1,0 +1,19 @@
+[package]
+name = "desk-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "AgentOps Desk local dashboard and data-source engine"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zstd.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+base64.workspace = true
+encoding_rs.workspace = true

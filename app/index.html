@@ -1747,7 +1747,7 @@ document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click'
 
 /* ================= 7. 主循环与控制 ================= */
 let simT = 0, last = performance.now(), paused = false, rafId = 0, lastPaint = last;
-const FRAME_MS = 1000 / 30;    // 桌面常驻动效 30fps 足够；原来是每 rAF（约 60fps）整幅重绘
+const FRAME_MS = 1000 / 24;    // 桌面常驻动效 24fps；旋转、光束、粒子和高亮都按真实 dt 推进
 let paintFrames = 0;
 function requestFrame(oneShot = false) {
   if (rafId || document.hidden || FILEMODE || (paused && !oneShot)) return;

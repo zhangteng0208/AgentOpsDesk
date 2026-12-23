@@ -16,38 +16,29 @@ Write-Host "==> Building AgentOps Desk v$Version"
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $payload | Out-Null
 
-$mainPublish = Join-Path $dist 'publish-main'
-$updaterPublish = Join-Path $dist 'publish-updater'
-$common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
-    '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-    '-p:EnableCompressionInSingleFile=true', '-p:DebugType=None', '-p:DebugSymbols=false',
-    "-p:Version=$Version", '-o')
+$env:CARGO_TARGET_DIR = Join-Path $root 'rust\target'
+cargo test --manifest-path (Join-Path $root 'rust\Cargo.toml') --workspace --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed.' }
+cargo build --manifest-path (Join-Path $root 'rust\Cargo.toml') --release --locked -p desk-app -p desk-updater
+if ($LASTEXITCODE -ne 0) { throw 'Rust release build failed.' }
+Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release\desk-app.exe') -Destination (Join-Path $payload 'AgentOpsDesk.exe')
+Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release\desk-updater.exe') -Destination (Join-Path $payload 'AgentOpsDesk.Updater.exe')
 
-dotnet publish (Join-Path $root 'src\AgentOpsDesk.csproj') @common $mainPublish --nologo -v:minimal
-if ($LASTEXITCODE -ne 0) { throw 'Main application publish failed.' }
-dotnet publish (Join-Path $root 'updater\AgentOpsDesk.Updater.csproj') @common $updaterPublish --nologo -v:minimal
-if ($LASTEXITCODE -ne 0) { throw 'Updater publish failed.' }
-
-Copy-Item -LiteralPath (Join-Path $mainPublish 'AgentOpsDesk.exe') -Destination $payload
-Copy-Item -LiteralPath (Join-Path $updaterPublish 'AgentOpsDesk.Updater.exe') -Destination $payload
-
-# Runtime resources. Development backups and local configuration never enter a package.
-foreach ($dir in @('app', 'app\lib', 'app\sources', 'skin', 'node', 'tools')) {
+# Runtime resources. The host, bridge, collectors and updater are native Rust.
+# Only the unmodified UI assets and the existing foreground-window OCR helpers are shipped.
+foreach ($dir in @('app', 'skin', 'tools')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $payload $dir) | Out-Null
 }
-foreach ($file in @('app\dsh-bridge.mjs', 'app\index.html', 'app\lib\core.mjs', 'app\lib\imap.mjs',
-    'node\node.exe', 'tools\wecom-watch.ps1', 'tools\wecom-ocr.ps1', 'tools\wecom-crop.ps1',
-    'tools\dsh-usage.mjs', 'tools\od-usage.mjs')) {
+foreach ($file in @('app\index.html', 'tools\wecom-watch.ps1', 'tools\wecom-ocr.ps1', 'tools\wecom-crop.ps1')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $payload $file)
 }
-Get-ChildItem -LiteralPath (Join-Path $root 'app\sources') -Filter '*.mjs' -File |
-    Copy-Item -Destination (Join-Path $payload 'app\sources')
 Get-ChildItem -LiteralPath (Join-Path $root 'skin') -Filter '*.js' -File |
     Copy-Item -Destination (Join-Path $payload 'skin')
 
 # Refuse to package a tree with missing runtime files or local secrets.
-foreach ($required in @('AgentOpsDesk.exe', 'AgentOpsDesk.Updater.exe', 'node\node.exe',
-    'app\dsh-bridge.mjs', 'app\lib\core.mjs', 'skin\sys-panel.js')) {
+foreach ($required in @('AgentOpsDesk.exe', 'AgentOpsDesk.Updater.exe',
+    'app\index.html', 'skin\sys-panel.js', 'skin\git-panel.js', 'skin\mail-panel.js',
+    'skin\usage-panel.js', 'skin\sysproc-panel.js', 'tools\wecom-watch.ps1')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $required) -PathType Leaf)) {
         throw "Package is missing $required"
     }

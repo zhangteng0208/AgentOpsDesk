@@ -1,0 +1,22 @@
+[package]
+name = "desk-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "AgentOps Desk Rust 桌面宿主"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+desk-bridge = { path = "../desk-bridge" }
+desk-core = { path = "../desk-core" }
+desk-updater = { path = "../desk-updater" }
+serde_json.workspace = true
+serde.workspace = true
+tao.workspace = true
+wry.workspace = true
+ureq.workspace = true
+png.workspace = true
+tray-icon.workspace = true
+rfd.workspace = true
+sysinfo.workspace = true
