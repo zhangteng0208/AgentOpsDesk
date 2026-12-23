@@ -517,8 +517,8 @@
       if (hctx && now - lastHeat > 66) { lastHeat = now; drawHeat(); }
     }
 
-    // 折线要连续滚动，所以每帧重画（限 30fps）。每帧只画一屏 21 天 × 5 条，很轻。
-    if (now - lastDaily > 33) { lastDaily = now; drawDaily(dt); }
+    // 折线要连续滚动，但小图无需跟满 rAF：约 20fps，滚动速度仍由真实 dt 决定。
+    if (now - lastDaily > 49) { lastDaily = now; drawDaily(dt); }
 
   }
 

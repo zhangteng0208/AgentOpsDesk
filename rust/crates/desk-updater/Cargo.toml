@@ -1,0 +1,15 @@
+[package]
+name = "desk-updater"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "AgentOps Desk native Rust release checker and transactional updater"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+zip.workspace = true

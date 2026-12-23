@@ -9,7 +9,7 @@ AgentOps Desk 将本机会话统计、Git、系统资源、日程与可选的消
 
 前往 **[GitHub Releases](https://github.com/zhangteng0208/AgentOpsDesk/releases/latest)** 下载：
 
-- `AgentOpsDesk-win-x64.zip`：完整 Windows x64 包，内含 .NET 运行时和便携版 Node.js，无需单独安装它们。
+- `AgentOpsDesk-win-x64.zip`：Windows x64 包，内含 Rust 宿主、Rust 事务更新器、看板页面/皮肤及必要的企微辅助脚本；无需安装 .NET 或 Node.js。
 - `AgentOpsDesk-win-x64.zip.sha256`：安装包 SHA-256 校验值。
 
 解压到一个可写的固定目录，双击 `AgentOpsDesk.exe`。首次运行会在程序目录生成通用 `config.json`；退出程序后可以自行修改标题、配色、端口等配置。升级不会覆盖该文件。
@@ -26,17 +26,11 @@ AgentOps Desk 将本机会话统计、Git、系统资源、日程与可选的消
 
 具体面板取决于本机已安装的助手与已配置的数据源；没有配置的可选功能保持静默。
 
-## 从托盘检查更新
+## 更新与回退
 
-新版本通过本仓库的 GitHub Releases 发布。主程序内置更新器和独立替换程序：
+新版本通过本仓库的 GitHub Releases 发布。托盘「检查更新」会读取 GitHub Release、下载并校验 SHA-256、检查包结构，然后启动独立 Rust 更新器：等待旧进程退出、备份被替换文件、重启新版本并验证存活，失败时回滚旧版。升级只替换程序文件；`config.json`、凭据、仓库与日志保持不动。离线升级也可退出程序后解压新包覆盖程序文件。
 
-1. 右键托盘图标，点击 **检查更新**。程序启动后也会在后台定期检查正式版。
-2. 发现新版本时，托盘菜单显示 **发现新版本 vX · 点击更新**，同时弹出一次系统通知。
-3. 确认后自动下载完整包，校验发布的 SHA-256，并安全解压到 `%LOCALAPPDATA%\AgentOpsDesk\updates\`。
-4. 程序自动退出，更新器等待旧进程结束后替换程序文件，再启动新版；**`config.json`、凭据和日志不会被覆盖**。
-5. 旧文件备份在 `%LOCALAPPDATA%\AgentOpsDesk\backups\`；替换或新版启动失败时会自动回滚。升级日志在 `%LOCALAPPDATA%\AgentOpsDesk\logs\updater.log`。
-
-下载源与发布资产名固定在程序中，只接受本仓库正式 Release 的 `AgentOpsDesk-win-x64.zip`。当前安装目录需要可写；GitHub 下载需要网络连接。
+从早期 .NET 宿主升级时，旧可执行文件、DLL 与独立更新器已移入 `_backup-rust-cutover-*` 目录，不参与 Rust 运行。
 
 ## 配置
 
@@ -56,11 +50,14 @@ AgentOps Desk 将本机会话统计、Git、系统资源、日程与可选的消
 
 ## 从源码构建
 
-需要 .NET SDK 8 或更高版本、Windows x64。项目无 Python 构建依赖。
+需要 Rust stable 1.92 或更高版本、Windows x64。项目无 .NET、Python 构建依赖。
 
 ```powershell
-# 主程序
-dotnet build .\src\AgentOpsDesk.csproj -c Release
+# 原生宿主
+cargo build --manifest-path .\rust\Cargo.toml --release -p desk-app
+
+# 测试
+cargo test --manifest-path .\rust\Cargo.toml --workspace
 
 # 生成可发布压缩包（不带上传参数时仅在本地产出）
 pwsh -File .\scripts\release.ps1 -Version 1.1.0
@@ -69,17 +66,17 @@ pwsh -File .\scripts\release.ps1 -Version 1.1.0
 pwsh -File .\scripts\release.ps1 -Version 1.1.0 -Publish
 ```
 
-发布脚本生成自包含单文件主程序与更新器，只打包运行所需脚本、资源和 `node.exe`。版本号需同步写入两个 `.csproj`；GitHub Release 标签为 `v版本号`，标题为 `AgentOps Desk v版本号`。
+发布脚本运行 Rust 测试与发布构建，只打包 Rust 主程序、Rust 更新器、页面/皮肤和企微辅助脚本；不会打包 `.NET`、Node 或旧桥源码。GitHub Release 标签为 `v版本号`，标题为 `AgentOps Desk v版本号`。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `src/` | WPF 桌面层、托盘、品牌注入、系统监控与更新服务 |
-| `updater/` | 独立更新器：备份、原子替换、失败回滚与重启 |
-| `app/` | 大屏页面、本机 Node 桥接与数据源适配 |
+| `rust/` | Rust 宿主、原生 HTTP 桥与会话/邮件/企微模块、桌面层、托盘、品牌注入、采集、事务更新器 |
+| `src/`、`updater/` | 已停用的 .NET 参考实现；不参与构建与运行 |
+| `app/` | 大屏页面、保留用于兼容对拍的旧 Node 桥源码；正式运行时不启动它 |
 | `skin/` | 可选的界面增强面板 |
-| `tools/wecom-*.ps1` | 可选企业微信通知检测脚本 |
+| `tools/wecom-*.ps1` | 可选企业微信通知检测/OCR 辅助脚本，仍在配置启用时由 Rust 调度 |
 | `logo/final/` | 应用图标、托盘图标与矢量源 |
 | `scripts/release.ps1` | 可重复的打包与发布流程 |
 
