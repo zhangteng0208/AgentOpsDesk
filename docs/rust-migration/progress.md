@@ -112,4 +112,10 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 
 ### v1.1.12 正式实例与发布物
 
-发布与部署校验结果在最终资产回填后记录于此。
+- 源码提交 `dd782dbf899d194087bc01a6f3db66d186ddf2ab`（`feat: refine dashboard layout and add native Open Design login`），标签 `v1.1.12`；提交已推送至 `origin/main`，标签已推送至 `origin`。发布说明见 `release-notes/v1.1.12.md`。
+- `_dist\v1.1.12\AgentOpsDesk-win-x64.zip`：4,107,799 字节，SHA-256 `1fcf8d4ee14ce5b4fee0a34a06aeff2af91a45035dacb02ae30de23dc2cdc787`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 16 个文件：两 Rust EXE、页面、10 个皮肤和 3 个企微辅助脚本；没有 `.mjs`、`.cjs`、`.dll`、`.pdb`、`node.exe`、日志或本机配置。
+- [GitHub Release v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-24T04:37:01Z`；ZIP 与 `.sha256` 两个资产已上传并重新下载核对。
+- 包内及部署后的 `AgentOpsDesk.exe`：8,929,792 字节，SHA-256 `cf7a30f70c3ea11812b0dd8c6c6d756686176a482dc7d17af3b39f0d8e935e3c`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `a35c2f5abb16129e7f9e24c539999f76b075ab9e40a48c3228e9573ec536bf69`。根入口与更新器已切换为从 GitHub 下载并解压的正式 payload。
+- staged payload 直接运行 `--smoke --config` 隔离配置：自动识别自身根目录，真实看板与 IPC、系统/进程首轮正常，退出码 0，约 10.4 秒；未改正式配置，未残留测试进程。
+- 最终正式实例 PID 13864（2026-12-24 12:39:06 启动）：监听 `127.0.0.1:8778`，三源 API available，`/api/sources` 实测 `dsh:True, codex:True, claude:True`；桌面层 `attached=true`、`Interactive=true`；桥接就绪 0.631 s，桌面挂载 6.047 s，页面加载完成 8.424 s，用量在 10.728 s 原生采集成功。诊断端口 9222/9223/19031 等未在监听；原生更新器检查示例返回 `currentVersion=1.1.12`、`latestVersion=1.1.12`、`available=false`。
+- 部署前备份：`_backup-rust-v1.1.12-pre-published-20261224-123905` 保存本轮开发构建（含布局与登录功能，尚未升正式版本号）及旧更新器；`_backup-rust-od-login-20261224-105137` 保存 v1.1.11 发布版。更早各轮备份保持原样。
