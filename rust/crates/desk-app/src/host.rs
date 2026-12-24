@@ -81,6 +81,7 @@ enum UserEvent {
     Feed(FeedKind, Result<FeedOutput, String>, Option<(f64, f64)>),
     UpdateChecked(desk_updater::UpdateInfo, bool),
     UpdateStaged(Result<desk_updater::Prepared, String>),
+    OdLogin(i32),
 }
 
 const BOOTSTRAP: &str = r#"
@@ -571,6 +572,7 @@ pub fn run(
     let mut started = Instant::now();
     let mut last_watchdog = Instant::now();
     let mut update_busy = false;
+    let mut od_login_busy = false;
     let mut next_update_check = Instant::now() + Duration::from_secs(12);
     let exit_state = Arc::new(AtomicU8::new(if smoke { 2 } else { 0 }));
     let loop_exit = Arc::clone(&exit_state);
@@ -647,6 +649,44 @@ pub fn run(
                         }
                     }
                     "usage:refresh" => { if !cfg.usage_cmd.trim().is_empty() && !busy[0] { next[0] = now; } }
+                    "usage:login" => {
+                        if !od_login_busy {
+                            od_login_busy = true;
+                            let proxy = proxy.clone();
+                            let login_root = root.to_path_buf();
+                            logging::info("正在打开 Open Design 官方登录窗口");
+                            std::thread::spawn(move || {
+                                use std::process::Stdio;
+                                let status = std::env::current_exe()
+                                    .context("定位 AgentOps Desk 程序失败")
+                                    .and_then(|executable| {
+                                        let mut child = Command::new(executable);
+                                        child
+                                            .arg("--od-login")
+                                            .arg("--root")
+                                            .arg(&login_root)
+                                            .stdin(Stdio::null())
+                                            .stdout(Stdio::null())
+                                            .stderr(Stdio::null());
+                                        #[cfg(windows)]
+                                        {
+                                            use std::os::windows::process::CommandExt;
+                                            // GUI 子系统登录窗口不创建控制台。
+                                            child.creation_flags(0x0800_0000);
+                                        }
+                                        child.status().context("启动 Open Design 登录窗口失败")
+                                    });
+                                let code = match status {
+                                    Ok(status) => status.code().unwrap_or(-1),
+                                    Err(error) => {
+                                        logging::error(format!("{error:#}"));
+                                        -1
+                                    }
+                                };
+                                let _ = proxy.send_event(UserEvent::OdLogin(code));
+                            });
+                        }
+                    }
                     "usage:open" => open_external(&target.url),
                     "git:refresh" => { if !gcfg.repos.is_empty() && !busy[3] { next[3] = now; } }
                     "git:toggle" => {
@@ -792,6 +832,39 @@ pub fn run(
                             });
                             let _ = p.send_event(UserEvent::UpdateStaged(result.map_err(|e| format!("{e:#}"))));
                         });
+                    }
+                }
+            }
+            Event::UserEvent(UserEvent::OdLogin(code)) => {
+                od_login_busy = false;
+                match code {
+                    0 => {
+                        logging::info("Open Design 登录凭据已生成，刷新原生用量");
+                        let mut changed = false;
+                        if cfg.usage_cmd.trim().is_empty() {
+                            cfg.usage_cmd = "od-usage".to_owned();
+                            changed = true;
+                        }
+                        if cfg.usage_min <= 0 {
+                            cfg.usage_min = 5;
+                            changed = true;
+                        }
+                        if changed && let Err(error) = cfg.save(config_path) {
+                            logging::warn(format!("保存原生用量数据源设置失败：{error}"));
+                        }
+                        if let Err(error) = webview.evaluate_script("window.__AO_USAGE_NOSRC__=false;") {
+                            logging::warn(format!("启用用量面板失败：{error}"));
+                        }
+                        next[0] = Instant::now();
+                    }
+                    3 => logging::info("Open Design 登录窗口已关闭，未改动现有凭据"),
+                    _ => {
+                        logging::error(format!("Open Design 登录未完成，退出码 {code}"));
+                        rfd::MessageDialog::new()
+                            .set_title("Open Design 用量")
+                            .set_description("登录窗口未能完成凭据生成。\n\n请确认网络可访问 Open Design 后重试；详细原因已记录在应用日志。")
+                            .set_level(rfd::MessageLevel::Warning)
+                            .show();
                     }
                 }
             }

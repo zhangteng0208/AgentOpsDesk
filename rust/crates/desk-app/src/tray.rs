@@ -94,6 +94,7 @@ pub fn build(
 
     let usage_menu = Submenu::new("DSH 余额与用量", true);
     usage_menu.append(&normal("usage:refresh", "立即刷新用量")?)?;
+    usage_menu.append(&normal("usage:login", "一键生成 Open Design 登录凭据…")?)?;
     usage_menu.append(&normal("usage:open", "打开用量配置")?)?;
     menu.append(&usage_menu)?;
 

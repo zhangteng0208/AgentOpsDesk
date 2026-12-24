@@ -2,7 +2,8 @@
  * 时间看板：右上角控件区（数据源下拉 + 夜间 / 暂停两个按钮）下方
  *
  * 左列：大字时间 + 日期/星期/年内第几天 + 今日进度条。
- * 右列：实况天气的当前条件、未来五天和一条紧凑的实况指标栏。
+ * 中列：实况天气的当前条件、未来五天和一条紧凑的实况指标栏。
+ * 右列：CALENDAR 月历（由 calendar-panel.js 作为本卡片的子模块挂载）。
  *
  * 位置不写死 —— 运行期实测 .ctls 的底边与右缘再贴上去。
  * 颜色全部走页面自己的 CSS 变量，所以换主题/配色时它跟着变。
@@ -16,21 +17,22 @@
   var MIN_W = 232;                 // 比控件区窄时的兜底宽度
   var GIT_COL = 300;               // 左侧 GIT 提交卡的宽度
   var GIT_GAP = 10;                // 那一列与右列之间的缝
+  var CAL_GAP = 12;                // 天气与右侧月历之间的列缝
 
   /* 与左侧用量面板同一套观感：面板底 + 左侧强调边 + 刻度条。
    * 总宽不变（542），把更多横向空间让给天气；左列缩到 152px 后重排，
    * 日期旁保留年内天数，页脚保留已过比例和今日剩余。 */
   var CSS = [
     ".ao-clock{position:absolute;z-index:2;box-sizing:border-box;opacity:0;",
-    "display:grid;grid-template-columns:152px minmax(0,1fr);row-gap:6px;column-gap:12px;",
+    "display:grid;grid-template-columns:152px minmax(0,1fr) var(--ao-cal-w,232px);row-gap:6px;column-gap:12px;",
     "padding:9px 12px 8px;pointer-events:none;",
     "background:color-mix(in srgb,var(--panel) 86%,transparent);",
     "border:1px solid var(--hair);border-left:2px solid var(--accent);",
     "text-shadow:0 0 2px var(--bg),0 0 6px var(--bg),0 0 12px var(--bg);",
     "transition:opacity .5s ease}",
-    ".ao-clock .ch{grid-column:1/-1}",
-    ".ao-clock .cl{display:grid;gap:6px;min-width:0;align-content:start}",
-    ".ao-clock .ch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;",
+    ".ao-clock .ch{grid-column:1/3;grid-row:1}",
+    ".ao-clock .cl{grid-column:1;grid-row:2;display:grid;gap:6px;min-width:0;align-content:center}",
+    ".ao-clock .ch{display:flex;justify-content:space-between;align-items:baseline;align-self:start;gap:10px;",
     "border-bottom:1px solid var(--hair);padding-bottom:6px}",
     ".ao-clock .ch b{font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap}",
     ".ao-clock .ch b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);",
@@ -58,7 +60,7 @@
     "font-size:8.5px;color:var(--mute);font-family:var(--cjk);white-space:nowrap}",
     ".ao-clock .cf b{font-weight:500;color:var(--ink2);font-family:var(--font);font-variant-numeric:tabular-nums}",
     // 天气：占满剩余宽度；竖线与下方窄列同色，但不必再和它共线（见 README）。
-    ".ao-clock .wx{box-sizing:border-box;display:grid;gap:4px;align-content:center;min-width:0;",
+    ".ao-clock .wx{grid-column:2;grid-row:2;box-sizing:border-box;display:grid;gap:4px;align-content:center;min-width:0;",
     "padding:1px 0 0 14px;border-left:1px solid var(--hair);color:var(--ink2);font-family:var(--cjk)}",
     ".ao-clock .wxt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0;",
     "font-size:9px;line-height:1.15;white-space:nowrap}",
@@ -115,6 +117,32 @@
     ".ao-clock .wxmsg small{font-size:9px;color:var(--mute);letter-spacing:.015em;line-height:1.35;",
     "overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}",
     ".ao-clock.ready{opacity:1}",
+    // 宽屏底栏：[任务流][粒子求解]  CLOCK  [执行代码][智能体调度]。
+    // 中列宽度与实测的 CLOCK 宽度相同，四张面板各占两侧一列；竖向由底栏统一排版。
+    "@media (min-width:1760px){",
+    ".panels>.panel{grid-row:1}",
+    ".panels>.panel:nth-of-type(1){grid-column:1}",
+    ".panels>.panel:nth-of-type(2){grid-column:2}",
+    ".panels>.panel:nth-of-type(3){grid-column:4}",
+    ".panels>.panel:nth-of-type(4){grid-column:5}",
+    ".panels>.ao-clock{position:relative;inset:auto;grid-column:3;grid-row:1;align-self:center;justify-self:center;z-index:1;max-width:100%}",
+    // 入列后与两侧面板同高，页眉、内边距也沿用同一基准；去掉强调色左边线，只保留统一细边框。
+    // 主行占满余下高度，再用略舒展的字号和行距把时间、天气铺开，避免多余高度全堆在页眉下面。
+    ".panels>.ao-clock.docked{height:184px;border-left:1px solid var(--hair);padding-top:9px;padding-bottom:8px;grid-template-rows:auto minmax(0,1fr)}",
+    ".panels>.ao-clock.docked .cl{row-gap:12px}",
+    ".panels>.ao-clock.docked .tm{font-size:35px;line-height:1.16}",
+    ".panels>.ao-clock.docked .bar{height:9px}",
+    ".panels>.ao-clock.docked .wx{row-gap:11px}",
+    ".panels>.ao-clock.docked .wxmain{min-height:64px}",
+    ".panels>.ao-clock.docked .wxtemp{font-size:39px}",
+    ".panels>.ao-clock.docked .wxf{padding-top:6px}",
+    // 底栏较窄时保住完整标题：求解器旁的状态另起一行靠右；
+    // 六只以内智能体改单列，进度和 running/idle 状态不被两列挤掉。
+    ".panels.ao-compact>.panel:nth-of-type(2) .ph{flex-wrap:wrap;row-gap:0}",
+    ".panels.ao-compact>.panel:nth-of-type(2) .ph h2{overflow:visible;flex:0 0 auto}",
+    ".panels.ao-compact>.panel:nth-of-type(2) .ph span{margin-left:auto}",
+    ".panels.ao-compact>.panel:nth-of-type(4) .agents:not(:has(>li:nth-child(n+7))){grid-template-columns:minmax(0,1fr);grid-template-rows:none!important;grid-auto-flow:row;grid-auto-rows:minmax(0,1fr);row-gap:4px}",
+    "}",
     "@media (max-width:1150px){.ao-clock{display:none}}"
   ].join("");
 
@@ -408,32 +436,60 @@
     setTimeout(loop, 1000 - (Date.now() % 1000) + 4);
   }
 
-  /** 贴到控件区下方，右缘与控件区对齐 */
+  /** 宽屏时成为底栏中间的第五个模块；窄屏回到舞台底边上方居中 */
   var placeTries = 0;
+  var WIDE_ROW = 1760;
   function place() {
-    if (!box || !box.parentElement) return;
-    var stage = box.parentElement;
+    if (!box || !box.isConnected) return;
+    var stage = document.querySelector('.stage');
+    var panels = document.querySelector('.panels');
+    if (!stage) return;
     var ctls = document.querySelector('.stage .ctls') || document.querySelector('.ctls');
-    var top = 52, right = 14, width = MIN_W;      // 找不到控件区时的保守值
+    var sr = stage.getBoundingClientRect();
+    var width = MIN_W;                            // 找不到控件区时的保守值
     var ok = false;                               // 这一轮有没有量到控件区
     if (ctls) {
       var cr = ctls.getBoundingClientRect();
       if (cr.height > 0 && cr.width > 0) {
-        var sr = stage.getBoundingClientRect();
-        top = Math.round(cr.bottom - sr.top) + 10;
-        right = Math.round(sr.right - cr.right);
-        // 列宽 = 控件区宽（下方日历/额度/邮件仍照它排）；本卡横跨左列 GIT + 缝 + 右列。
+        // 列宽 = 控件区宽（右上方的 GIT、额度/邮件仍照它排）。
+        // 本卡保留原来跨住 GIT 列的宽度，并在天气右侧多留一个等宽的月历列。
         var colW = Math.max(MIN_W, Math.round(cr.width));
         window.__AO_CLOCK_COLW__ = colW;
-        width = Math.min(colW + GIT_COL + GIT_GAP, Math.round(sr.width) - 40);
+        box.style.setProperty("--ao-cal-w", colW + "px");
+        width = Math.min(colW + GIT_COL + GIT_GAP + CAL_GAP + colW, Math.round(sr.width) - 40);
         ok = true;
       }
     }
-    box.style.top = top + 'px';
-    box.style.right = right + 'px';
-    box.style.width = width + 'px';
-    // 页面刚 reload 时控件区可能还没排出来，这时算出来的是兜底值（左上角、232 宽）。
-    // 那一帧别让用户看见：位置上没对上就继续等，量准了再淡入；最多等 6 秒，等不到也放行。
+    // 宽屏：让出底栏的正中一格；中列宽度跟 CLOCK 实测宽度一致，
+    // 四张底栏面板在两边等宽收缩，模块高度仍由原来的 184px 面板决定。
+    var dock = window.innerWidth >= WIDE_ROW && !!panels && panels.clientWidth > 0;
+    if (dock) {
+      panels.style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,1fr) ' + width + 'px minmax(0,1fr) minmax(0,1fr)';
+      // 四列共分剩下的一条；低于 300px 一列时使用紧凑排版，给回表头与状态文字。
+      panels.classList.toggle('ao-compact', (panels.clientWidth - width - 32) / 4 < 300);
+      if (box.parentElement !== panels) panels.appendChild(box);
+      box.classList.add('docked');
+      box.style.removeProperty('top');
+      box.style.removeProperty('bottom');
+      box.style.removeProperty('left');
+      box.style.removeProperty('right');
+      box.style.width = width + 'px';
+    } else {
+      // 窄屏：回到舞台内底部居中，底边与下面四张面板只留原来的 10px 缝。
+      if (panels) {
+        panels.style.removeProperty('grid-template-columns');
+        panels.classList.remove('ao-compact');
+      }
+      if (box.parentElement !== stage) stage.appendChild(box);
+      box.classList.remove('docked');
+      box.style.top = 'auto';
+      box.style.bottom = '0px';
+      box.style.right = 'auto';
+      box.style.left = Math.round((sr.width - width) / 2) + 'px';
+      box.style.width = width + 'px';
+    }
+    // 页面刚 reload 时控件区可能还没排出来，这时宽度还是兜底值。
+    // 那一帧别让用户看见：量准宽度再淡入；最多等 6 秒，等不到也放行。
     if (ok) {
       placeTries = 0;
       box.classList.add('ready');
@@ -442,7 +498,7 @@
     } else {
       box.classList.add('ready');
     }
-    // 通知挂在同一列下面的皮肤（AI 用量面板）：它要跟着本看板的宽度和右缘走
+    // 通知右上侧的皮肤（GIT、AI 用量）重新测量各自的列宽与锚点
     try { window.dispatchEvent(new CustomEvent('ao-clock')); } catch (e) { /* 发不出去也不该影响本卡 */ }
   }
 

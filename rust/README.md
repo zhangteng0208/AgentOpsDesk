@@ -6,7 +6,7 @@
 
 - Windows 10/11 x64、WebView2 Runtime。
 - 实测 Rust stable `1.100.0`；`Cargo.toml` 最低声明 `1.92`。
-- workspace 版本 `1.1.11`，锁定依赖见 `Cargo.lock`。
+- workspace 版本 `1.1.12`，锁定依赖见 `Cargo.lock`。
 
 ```powershell
 $env:CARGO_TARGET_DIR = "$PWD\rust\target"
@@ -20,8 +20,8 @@ cargo test --manifest-path rust\Cargo.toml --offline --workspace --quiet
 cargo build --manifest-path rust\Cargo.toml --release --locked -p desk-app -p desk-updater
 
 # 打包或发布（默认仅本地打包）
-pwsh -File scripts\release.ps1 -Version 1.1.11
-pwsh -File scripts\release.ps1 -Version 1.1.11 -Publish
+pwsh -File scripts\release.ps1 -Version 1.1.12
+pwsh -File scripts\release.ps1 -Version 1.1.12 -Publish
 ```
 
 ## 模块
@@ -42,7 +42,9 @@ pwsh -File scripts\release.ps1 -Version 1.1.11 -Publish
 
 DSH 派生缓存位于同级 `cache\dsh-fold-v1.json`；只保存可重建的聚合状态，不写入原始会话目录。缓存按文件身份、截短、损坏或版本不符时自动回退完整解析。`AGENTOPS_CACHE_DIR` 可指定其他派生缓存目录；删除该缓存不影响日志与配置。
 
-**兼容接口**：`UsageCmd` 是用户可配置的数据命令。Rust 定时启动、限时回收并归一化它的 JSON 输出；本机当前配置仍可指向已有的 Open Design Node 适配脚本。这是显式的外部数据源，不是内置桥。企业微信可选检测/OCR 也仍由 Rust 调度随附的 PowerShell 辅助脚本。没有把这两类外部适配伪装成原生重写；禁用相应配置时不会启动它们。
+**用量登录**：托盘的「DSH 余额与用量 → 一键生成 Open Design 登录凭据…」由 `desk-app` 启动独立的 tao/Wry 登录窗口，在 `%LOCALAPPDATA%\AgentOpsDesk\OpenDesignLogin` 保存独立 WebView 配置。官方登录会话只保存在本机 `od-session.json`；程序在检测到会话后向官方接口确认当前工作区及套餐用量，再原子写入并触发原生采集。关闭登录窗口不改动已有凭据。`--od-login --root ROOT` 是该窗口的内部入口，也可用于隔离排障。
+
+**兼容接口**：`UsageCmd` 是用户可配置的数据命令。包含旧 `od-usage` 适配器标识的配置由 Rust 原生采集直接处理，不启动外部 Node 进程；其他自定义命令才由 Rust 定时启动、限时回收并归一化 JSON 输出。企业微信可选检测/OCR 仍由 Rust 调度随附的 PowerShell 辅助脚本。禁用相应配置时不会启动它们。
 
 ## 更新与回退
 

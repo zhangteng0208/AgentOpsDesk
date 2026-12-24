@@ -454,30 +454,24 @@
   /* ---------------- 挂载 ---------------- */
 
   /**
-   * 贴到右上角时间看板的正下方：宽度、右缘都跟时间看板对齐，两块看起来像一列。
+   * 固定在右上角控件区下方：宽度、右缘都跟控件区对齐，与左侧 GIT 齐顶成两列。
    *
    * 所以不能各写各的偏移量 —— 时钟每次重排（窗口尺寸、控件区里数据源名字变长导致宽度变化）
-   * 都会派发 ao-clock，这里跟着重排。时钟还没挂上时先按控件区对齐，等它出现再纠正。
-   *
-   * 插了日历卡片之后，这一列变成 .ctls → 时钟 → 日历 → 用量，
-   * 所以锚点优先取日历（它本身已经贴着时钟），日历不在时再退回时钟。
-   * 日历每次重排会派发 ao-calendar，这里同样跟着重排。
+   * 都会派发 ao-clock，这里跟着重排。CLOCK 已移至舞台底部居中，
+   * 右上面板不再跟它向下移动，而是直接以 .ctls 为锚点。
    */
   function place() {
     if (!box || !box.parentElement) return;
     var stage = box.parentElement;
     var sr = stage.getBoundingClientRect();
-    var host = document.getElementById("aoCalendar")
-      || document.getElementById("aoClock")
-      || document.querySelector(".stage .ctls") || document.querySelector(".ctls");
+    var host = document.querySelector(".stage .ctls") || document.querySelector(".ctls");
     if (!host) return;
     var r = host.getBoundingClientRect();
-    if (!r.height) return;
+    if (!r.height || !r.width) return;
     box.style.left = "auto";                       // 只让 right 生效，避免 left/right 同时约束
     box.style.top = Math.round(r.bottom - sr.top) + 10 + "px";
     box.style.right = Math.round(sr.right - r.right) + "px";
-    // 宽度跟「列宽」走，不跟宿主实测宽：宿主要是时钟（已经跨到 GIT 那一列），
-    // 直接照抄就会把本卡撑到 GIT 上方去。__AO_CLOCK_COLW__ 由 clock-panel 写。
+    // 宽度跟「列宽」走：__AO_CLOCK_COLW__ 由 clock-panel 按控件区实测写入。
     box.style.width = Math.max(232, Math.round(window.__AO_CLOCK_COLW__ || r.width)) + "px";
   }
 
@@ -517,7 +511,6 @@
     place();
     window.addEventListener("resize", place);
     window.addEventListener("ao-clock", place);   // 时间看板重排时跟着重排（宽度/右缘要一致）
-    window.addEventListener("ao-calendar", place); // 日历插在中间，它的底边才是本卡片的锚点
     render();
     return true;
   }

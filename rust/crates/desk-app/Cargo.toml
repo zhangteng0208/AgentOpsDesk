@@ -16,6 +16,7 @@ serde.workspace = true
 tao.workspace = true
 wry.workspace = true
 ureq.workspace = true
+url.workspace = true
 png.workspace = true
 tray-icon.workspace = true
 rfd.workspace = true

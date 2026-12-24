@@ -9,6 +9,7 @@ mod git;
 mod host;
 mod instance;
 mod logging;
+mod od_auth;
 mod system;
 mod tray;
 
@@ -63,10 +64,21 @@ fn run() -> Result<u8> {
         "模式：{}",
         if cli.smoke {
             "自动冒烟"
+        } else if cli.od_login {
+            "Open Design 登录助手"
         } else {
             "桌面运行"
         }
     ));
+    if cli.od_login {
+        return match od_auth::run_login_window(&root) {
+            Ok(code) => Ok(code),
+            Err(error) => {
+                logging::error(format!("Open Design 登录窗口失败：{error:#}"));
+                Ok(1)
+            }
+        };
+    }
 
     // Smoke checks run under a temporary configuration and must also work
     // while the user's real dashboard is open.
@@ -135,7 +147,7 @@ fn resolve_root(explicit: Option<&Path>) -> Result<PathBuf> {
             return candidate.canonicalize().context("解析 AGENTOPS_ROOT 失败");
         }
         return Err(anyhow!(
-            "AGENTOPS_ROOT 指向的目录缺少 app/dsh-bridge.mjs：{}",
+            "AGENTOPS_ROOT 指向的目录缺少 app/index.html：{}",
             candidate.display()
         ));
     }
@@ -157,7 +169,8 @@ fn resolve_root(explicit: Option<&Path>) -> Result<PathBuf> {
 }
 
 fn is_program_root(path: &Path) -> bool {
-    path.join("app").join("dsh-bridge.mjs").is_file()
+    // 纯 Rust 发布包只含原生页面和皮肤，不再依赖旧的 Node 桥脚本。
+    path.join("app").join("index.html").is_file()
 }
 
 fn preview_state_dir(root: &Path) -> PathBuf {

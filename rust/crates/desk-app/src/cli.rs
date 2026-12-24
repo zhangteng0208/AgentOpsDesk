@@ -8,6 +8,8 @@ pub struct Cli {
     pub config: Option<PathBuf>,
     pub port: Option<u16>,
     pub smoke: bool,
+    /// 由托盘宿主启动的独立 Open Design 登录窗口。
+    pub od_login: bool,
 }
 
 pub enum ParseOutcome {
@@ -24,6 +26,7 @@ impl Cli {
             match text.as_ref() {
                 "-h" | "--help" => return Ok(ParseOutcome::Help(HELP)),
                 "--smoke" => cli.smoke = true,
+                "--od-login" => cli.od_login = true,
                 "--root" => cli.root = Some(next_path(&mut arguments, "--root")?),
                 "--config" => cli.config = Some(next_path(&mut arguments, "--config")?),
                 "--port" => {
@@ -60,14 +63,15 @@ const HELP: &str = "\
 AgentOps Desk · Rust/Wry 原型
 
 用法：
-  desk-app [--root PATH] [--config PATH] [--port PORT] [--smoke]
+  desk-app [--root PATH] [--config PATH] [--port PORT] [--smoke] [--od-login]
   desk-app --help
 
 选项：
-  --root PATH     AgentOps Desk 根目录（含 app/dsh-bridge.mjs）；默认自动发现
+  --root PATH     AgentOps Desk 根目录（含 app/index.html）；默认自动发现
   --config PATH   只读配置路径；默认 ROOT/config.json
   --port PORT     桥接起始端口；默认取配置里的 Port
   --smoke         加载真实看板、确认初始化脚本与页面资产后自动退出
+  --od-login      打开 Open Design 官方登录页，校验会话后写入 od-session.json
   -h, --help      显示此帮助
 
 说明：

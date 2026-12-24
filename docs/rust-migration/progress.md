@@ -1,7 +1,7 @@
 # AgentOps Desk Rust 迁移：交付记录
 
-> 验收日期：2026-12-23；分支：`rust-migration`；workspace 版本：`1.1.11`。
-> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动；v1.1.11 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11)。
+> 当前交付：2026-12-24，`main`，workspace 版本 `1.1.12`；v1.1.12 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12)，此前 [v1.1.11](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11) 的交付证据保留在下方。
+> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；最新增量见第 6 节。
 
 ## 1. 迁移后的实际架构
 
@@ -23,7 +23,7 @@ AgentOpsDesk.exe（Rust / tao + Wry）
 
 | 范围 | 实测证据 |
 | --- | --- |
-| 配置、路径、JSON5、品牌、调色、用量解析、Git 解析、DSH 增量解析与跨进程缓存、更新语义等 | `cargo test --offline --workspace --quiet`：84 passed、1 ignored；整个工作区 `cargo fmt --check` 与 `cargo clippy --workspace --all-targets -- -D warnings` 通过 |
+| 配置、路径、JSON5、品牌、调色、用量解析、Git 解析、DSH 增量解析与跨进程缓存、更新语义、登录 URL 白名单、会话 cookie 筛选与原子写入 | v1.1.12：`cargo test --offline --workspace --quiet` 共 88 passed、1 ignored（desk-app 9、desk-bridge 73、desk-core 6），`cargo fmt --check` 与 `cargo clippy --workspace --all-targets -- -D warnings` 通过；v1.1.11 记录的 84 passed 为历史基线 |
 | DSH / Codex / Claude 三源 | 原生 HTTP 与旧隔离桥对拍：DSH 15 会话/12 活跃/1 运行/301 文件，Codex 3 会话/75 文件，Claude 1 会话/1 文件；合并状态 155 任务、6 智能体、5 工作流、12 代码片段、6 活跃（实时演进数据会继续变化） |
 | 原生 HTTP 与快照 | 正式实例 `GET /api/sources` 200 且三源 available；`state?source=all` 200，返回会话、任务、智能体、工作流、代码环、用量统计等完整结构；events 200；`ui/probe` 按旧约定返回纯文本 `ok`；调试路由默认关闭返回 404 |
 | 系统、进程、Git、天气、用量 | 实屏与日志显示 CPU/内存/网络/磁盘、活动进程、6 仓库 277 提交、辽宁沈阳实时天气、Open Design 额度；Rust 直接采集前四类，`UsageCmd` 由 Rust 调度与归一化 |
@@ -34,7 +34,7 @@ AgentOpsDesk.exe（Rust / tao + Wry）
 | 性能与退出 | 最终 release 打包冒烟退出码 0，真实看板约 1.03 秒完成 IPC 握手；最终正式实例 15.05 秒整树采样见下。旧版 162 秒退出由企微 watcher 阻塞导致，已修复为可控停止并加入线程 join |
 | 更新下载/校验/替换 | 检查真实 GitHub Release；20 秒联网超时、仅正式版、双资产、600MB 包/1.5GB 展开上限、SHA-256、安全解压。离线事务验收：替换成功 exit 0、升级重启失败 exit 11 自动回滚，备份与清理按预期。v1.1.11 发布前尚未执行“通过在线更新下载本机新版本并替换正式盘”的端到端升级；正式盘由本轮本地发布构建直接切换。 |
 
-## 3. 正式实例与发布物
+## 3. 正式实例与发布物（v1.1.11 历史快照）
 
 - 根 `AgentOpsDesk.exe`：8,743,936 字节，SHA-256 `ae035d3f2d2d280c6e889cfeb092c5f1e9ee218284e902458d7cc627cb2f9e18`，与从 GitHub Release 下载并解压的 payload 一致。
 - 根 `AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `6dc5390b1c89052896f7734166bfd4ca336abf33ae8f6eb5c084e23ed839f818`，与 GitHub Release 解压的 payload 一致。
@@ -88,8 +88,28 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 
 ## 5. 明确保留的边界
 
-1. **AI 用量外部命令**：当前机器 `UsageCmd` 仍指向已有 `node\node.exe tools\od-usage.mjs`，因此该外部命令触发时 Node 只是用户配置的用量适配器，不存在常驻桥。新包不携带它；沿用该配置需保留脚本与运行时，或改为自己的命令。Rust 自身实现超时、进程回收与输出归一化。
+1. **AI 用量外部命令**：当前机器 `UsageCmd` 字符串仍保留旧 `node ... tools\od-usage.mjs` 兼容标识；v1.1.12 的原生采集识别其中的 `od-usage` 标识并直接请求 Open Design，不再启动该 Node 进程。若改成其他自定义命令，Rust 才作为外部适配器启动、超时回收并归一化 JSON；发布包不携带旧适配脚本。
 2. **企业微信可选辅助脚本**：通知 OCR/截屏排障仍调用 `tools\wecom-*.ps1`，由 Rust 监控生命周期并提供状态 API。它是可选集成的辅助工具，不是原来 Node HTTP 桥或主程序依赖；若要求字面意义上“全仓库零 PowerShell/外部命令”，这一步尚未完成。
 3. **磁盘链路速率**：原生系统面板已将链路速率设为 0（界面显示未知）；其他 CPU/内存/磁盘/网络字节计数正常。此小字段不等价于原 WMI 链路速率，如强依赖该标注需补网络适配器带宽查询。
-4. **更新发布**：v1.1.11 已重新构建最终产物、刷新 ZIP/SHA-256、提交并推送源码、合并至 `main`、打标签并发布 GitHub Release，同时部署本机根入口；真实在线下载安装及长时间休眠、远程桌面、Explorer 强制重启等场景仍属于发布后实机回归范围。
+4. **更新发布**：v1.1.11 已合并至 `main`、打标签并发布 GitHub Release；v1.1.12 的提交、标签、发布资产与本机部署见下一节。真实在线下载安装及长时间休眠、远程桌面、Explorer 强制重启等场景仍属于发布后实机回归范围。
 5. **回退兼容源码**：旧 `.mjs`、C# 文件保留作参考/对拍，默认构建与包均不使用。清理历史源码属于独立整理工作，不与运行栈切换混为一谈。
+
+## 6. v1.1.12：布局整合与原生 Open Design 登录
+
+### 桌面布局
+
+- `skin/calendar-panel.js` 由独立舞台卡片改为 `aoClock` 的子模块，数据、月份网格、今日高亮、月末补位、周数说明与跨天刷新保留。`skin/clock-panel.js` 把时间、天气、日历排成同一卡片的三列，宽屏下将整卡放入 `.panels` 第五栏；其他皮肤以右上 `.ctls` 或 `aoUsage` 为锚，不依赖 CLOCK 的旧位置。
+- 1920×1080 窗口实测内部视口 1904×1071：五栏各占 `263.5 / 263.5 / 786 / 263.5 / 263.5 px`，底栏左右两张 TASK FEED 与 AGENTS 外边缘到 16 与 1888，CLOCK 中心在 952；五栏互不重叠。求解器标题完整显示 214px 自然宽度，状态换行；2 个智能体时单列全宽，状态完整；>6 个时回退两列。6 周月份仅使 CLOCK 增高 16px，底栏整体仍对齐，不挤压两翼。
+- 窗口缩到 1700×1000（内部 1684×991）实测恢复舞台内底部时钟 + 四张底栏面板 `407px` 等宽；恢复 1920×1080 自动回到五栏。`node --check` 全部皮肤通过，最终恢复正常模式运行且无诊断端口。
+- 布局实测图保存在本机 `_dist\ui-bottom-docked-final.png`（测试产物不随源码提交；图中是当天真实采样，日期、事件与额度会随时间变化）。
+
+### 原生登录与凭据
+
+- `rust/crates/desk-app/src/od_auth.rs` 使用 tao/Wry 创建独立登录窗口，访问 Open Design 官方登录页。导航与新窗口仅允许 `https` 及官方登录/身份提供方白名单（含 `about:blank` 初始页），拒绝 `http`、`file`、`javascript` 与其他主机。WebView 数据目录独立，不暴露页面内 cookie 给 JavaScript，也不把凭据写入日志。
+- 每 500ms 只检查官方 API 域的 Better Auth 会话 cookie；过滤无关 cookie 与非法字符，排序去重后请求官方当前工作区及套餐用量接口。只有 API 校验成功才写入 `od-session.json`：临时文件、`sync_all`、原子替换，结构仍是 `exportedAt / host / workspaceId / cookie` 四字段，不打印内容。父宿主收到成功退出后保持 `od-usage` 原生采集并刷新面板；取消时保留既有凭据。
+- 隔离实机验收：独立 profile 打开真实官方登录页并进入 Google 身份验证流程；诊断脚本仅在隔离 profile 注入既有的本机测试会话以模拟登录完成，随后子进程自动验证 API、生成凭据、退出码 0。逐字段核对了生成文件与既有有效会话的一致性，没有输出凭据，没有登录或修改用户账号。关闭诊断进程后无相关 WebView 残留。该测试不等于人工完整走完一次真实账号登录。
+- 另修正 `main.rs` 对程序根目录的判定为存在 `app/index.html`，原生发布包可直接定位根。v1.1.12 发布前已在本机正式目录以该发布二进制运行，桌面挂载、原生桥与用量采集正常。
+
+### v1.1.12 正式实例与发布物
+
+发布与部署校验结果在最终资产回填后记录于此。

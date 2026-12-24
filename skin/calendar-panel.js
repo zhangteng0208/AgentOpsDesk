@@ -1,67 +1,54 @@
 /* ===========================================================================
- * 日历看板：贴在右上角时间看板（#aoClock）正下方
+ * CALENDAR 月历 —— CLOCK 时间卡片的右侧子模块
  *
- * 用户要求：宽度一致、风格一致。
- * 这两点都不靠「抄一份数字」，而是靠**继承**：
- *   · 宽度/右缘 —— 直接读 #aoClock 的 getBoundingClientRect()，和用量面板同一套算法；
- *   · 风格 —— 只用页面注入的 CSS 变量（--panel/--hair/--accent/--ink/--ink2/--mute/--bg/
- *     --font/--cjk），换夜间配色时整体跟着变，不写死任何颜色。
- *
- * 布局链：.ctls → #aoClock → #aoCalendar → #aoUsage
- * 每次重排都派发 ao-calendar，让下面的用量面板跟着下移（它原本只听 ao-clock）。
- *
- * 横幅里那行小字是「本月第几周 / 今年第几天」，和时钟卡片的「今日进度」同一口径，
- * 这样两块卡看起来是一套东西，而不是两个拼凑的控件。
+ * 版式：卡片内部自左向右为「时间｜天气｜月历」。月历不再单独占一行，
+ * 不另起边框/底色；它直接挂在 #aoClock 内，由时间卡片统一负责背景、边框、
+ * 列宽和主题变量。本模块只负责绘制月历并通知下游卡片重排。
  * ==========================================================================*/
 (function () {
   'use strict';
   if (window.__AO_CALENDAR__) return;
   window.__AO_CALENDAR__ = true;
 
-  var GAP = 10;                        // 卡片之间的呼吸距离，与时钟/用量保持一致
-  var MIN_W = 232;
   var WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
   var WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];   // 周一开头（中文习惯），周日排最后
 
   var CSS = [
-    ".ao-cal{position:absolute;z-index:2;box-sizing:border-box;",
-    "display:grid;gap:5px;padding:9px 12px 8px;pointer-events:none;",
-    "background:color-mix(in srgb,var(--panel) 86%,transparent);",
-    "border:1px solid var(--hair);border-left:2px solid var(--accent);",
-    "text-shadow:0 0 2px var(--bg),0 0 6px var(--bg),0 0 12px var(--bg);",
-    "transition:opacity .5s ease}",
+    // 直接作为 .ao-clock 的第三列：跨外层两行，与左侧 CLOCK 抬头顶端对齐。
+    ".ao-clock .ao-cal{grid-column:3;grid-row:1 / span 2;box-sizing:border-box;",
+    "display:grid;gap:5px;align-self:stretch;min-width:0;min-height:0;",
+    "padding:0 0 0 12px;border-left:1px solid var(--hair);",
+    "color:var(--ink2);font-family:var(--cjk);pointer-events:none}",
     // 抬头：左边 CALENDAR · 日历，右边年月
-    ".ao-cal .klh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;",
-    "border-bottom:1px solid var(--hair);padding-bottom:6px}",
-    ".ao-cal .klh b{font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap}",
-    ".ao-cal .klh b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);",
+    ".ao-clock .ao-cal .klh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;",
+    "border-bottom:1px solid var(--hair);padding-bottom:6px;min-width:0}",
+    ".ao-clock .ao-cal .klh b{font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap}",
+    ".ao-clock .ao-cal .klh b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);",
     "letter-spacing:.06em;margin-left:6px}",
-    ".ao-cal .klh em{font-style:normal;font-size:8.5px;color:var(--mute);",
+    ".ao-clock .ao-cal .klh em{font-style:normal;font-size:8.5px;color:var(--mute);",
     "font-variant-numeric:tabular-nums;white-space:nowrap}",
     // 星期表头
-    ".ao-cal .klw{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;",
+    ".ao-clock .ao-cal .klw{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;",
     "font-size:8px;line-height:11px;color:var(--mute);text-align:center;",
     "font-family:var(--cjk);letter-spacing:.04em}",
-    // 日期格：等宽数字，行列固定高，保证 6 行月份不会把卡片撑高
-    ".ao-cal .klg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}",
-    ".ao-cal .d{display:flex;align-items:center;justify-content:center;height:14px;",
+    // 日期格：等宽数字；五周或六周月份由外层网格自动承接高度。
+    ".ao-clock .ao-cal .klg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}",
+    ".ao-clock .ao-cal .d{display:flex;align-items:center;justify-content:center;height:14px;",
     "font-size:9px;line-height:1;color:var(--ink2);font-variant-numeric:tabular-nums}",
-    ".ao-cal .d.out{color:var(--mute);opacity:.4}",              // 上月/下月的补位日
-    ".ao-cal .d.wk{color:var(--mute)}",                          // 周末
-    ".ao-cal .d.td{color:var(--bg);font-weight:800;background:var(--accent)}",  // 今天
-    // 页脚：本月天数 + 今天星期几
-    ".ao-cal .klf{display:flex;justify-content:space-between;align-items:baseline;gap:8px;",
+    ".ao-clock .ao-cal .d.out{color:var(--mute);opacity:.4}",
+    ".ao-clock .ao-cal .d.wk{color:var(--mute)}",
+    ".ao-clock .ao-cal .d.td{color:var(--bg);font-weight:800;background:var(--accent)}",
+    // 页脚：本月天数 + 本周序号与星期几
+    ".ao-clock .ao-cal .klf{display:flex;justify-content:space-between;align-items:baseline;gap:8px;",
     "font-size:8.5px;color:var(--mute);font-family:var(--cjk);white-space:nowrap;",
     "border-top:1px solid var(--hair);padding-top:5px}",
-    ".ao-cal .klf b{font-weight:500;color:var(--ink2);font-family:var(--font);",
-    "font-variant-numeric:tabular-nums}",
-    "@media (max-width:1150px){.ao-cal{display:none}}"
+    ".ao-clock .ao-cal .klf b{font-weight:500;color:var(--ink2);font-family:var(--font);",
+    "font-variant-numeric:tabular-nums}"
   ].join("");
 
   var box = null, ym = null, grid = null, footL = null, footR = null;
-  var lastSig = "";                    // 布局签名，没变化就不动 DOM
-  var lastKey = "";                    // 日期签名，跨天/跨月才重绘
-  var mountedAt = 0;                   // 挂载时刻，用于「等时钟 3 秒」的兜底
+  var lastKey = "";                    // 日期签名，跨天才重绘
+  var lastLayout = "";                 // 自身宽高签名，变化时通知下游
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -70,51 +57,19 @@
     return n;
   }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
-  function sameDay(a, b) {
-    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  }
-  /** 年内第几天（1 起算） */
-  function dayOfYear(d) {
-    return Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 86400000) + 1;
-  }
   /** 本月第几个周一所在的周序号（1 起算），口径同 ISO 周 */
   function weekOfMonth(d) {
     return Math.floor((d.getDate() + new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) / 7);
   }
 
-  /* ---------------- 贴到时钟下面 ---------------- */
+  /* ---------------- 通知时间卡片的下游（GIT / 用量 / 邮件） ---------------- */
 
-  function place() {
-    if (!box || !box.parentElement) return;
-    var stage = box.parentElement;
-    var sr = stage.getBoundingClientRect();
-    // 时钟优先。本文件按字母序排在 clock-panel.js 之前，挂载时时钟往往还没画出来，
-    // 这时先藏起来等它（否则会先按控件区落位、再被时钟顶下去，肉眼看得到跳一下）；
-    // 万一时钟在 3 秒内都没出现（皮肤被删了之类），就退回控件区，至少还能看到日历。
-    var ck = document.getElementById("aoClock");
-    if (!ck && Date.now() - mountedAt < 3000) { box.style.visibility = "hidden"; return; }
-    var host = ck
-      || document.querySelector(".stage .ctls") || document.querySelector(".ctls");
-    if (!host) return;
-    var r = host.getBoundingClientRect();
-    if (!r.height) { box.style.visibility = "hidden"; return; }
-    if (box.style.visibility) box.style.visibility = "";
-
-    var top = Math.round(r.bottom - sr.top) + GAP;
-    var right = Math.round(sr.right - r.right);
-    // 宽度取「列宽」而不是时钟总宽：时钟为了让左缘压住 GIT 卡，已经横跨了整行（CON 那一列 + 本列），
-    // 日历只需要本列那么宽，否则会盖到 GIT 上。__AO_CLOCK_COLW__ 由 clock-panel 写。
-    var width = Math.max(MIN_W, Math.round(window.__AO_CLOCK_COLW__ || r.width));
-    var sig = top + "/" + right + "/" + width;
-    if (sig === lastSig) return;
-    lastSig = sig;
-
-    box.style.left = "auto";                       // 只让 right 生效，避免左右同时约束
-    box.style.top = top + "px";
-    box.style.right = right + "px";
-    box.style.width = width + "px";
-
-    // 通知下游（用量面板）重新贴边
+  function announceLayout(force) {
+    if (!box || !box.isConnected) return;
+    var r = box.getBoundingClientRect();
+    var sig = Math.round(r.width) + "/" + Math.round(r.height);
+    if (!force && sig === lastLayout) return;
+    lastLayout = sig;
     try { window.dispatchEvent(new CustomEvent("ao-calendar")); } catch (e) { /* 老内核没有构造器 */ }
   }
 
@@ -123,7 +78,7 @@
   function render(force) {
     var now = new Date();
     var key = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate();
-    if (!force && key === lastKey) return;
+    if (!force && key === lastKey) return false;
     lastKey = key;
 
     var y = now.getFullYear(), m = now.getMonth();
@@ -163,9 +118,10 @@
     }
     grid.appendChild(frag);
 
-    // 页脚：本月总天数 + 本周序号与星期几（补充时钟卡片没有的信息）
+    // 页脚：本月总天数 + 本周序号与星期几
     footL.textContent = "本月 " + daysInMonth + " 天";
     footR.textContent = "第 " + weekOfMonth(now) + " 周 · " + WEEK_CN[now.getDay()];
+    return true;
   }
 
   /* ---------------- 自检：把几何回传到桥，便于远程核对 ---------------- */
@@ -178,63 +134,50 @@
     probeAt = now;
     probeBusy = true;
 
-    function rect(id) {
-      var n = document.getElementById(id);
+    function rect(n) {
       if (!n) return "无";
       var r = n.getBoundingClientRect();
       if (!r.height) return "无";
       return Math.round(r.width) + "x" + Math.round(r.height) + "@(" + Math.round(r.left) + "," + Math.round(r.top) + ")";
     }
-    function bottom(id) {
-      var n = document.getElementById(id);
-      if (!n) return null;
-      var r = n.getBoundingClientRect();
-      return r.height ? r.bottom : null;
-    }
 
     var ck = document.getElementById("aoClock");
+    var wx = ck ? ck.querySelector(".wx") : null;
     var cr = box.getBoundingClientRect();
-    var sr = box.parentElement ? box.parentElement.getBoundingClientRect() : null;
-    var parts = [];
-    // 等时钟的那几百毫秒里卡片是隐藏且未定位的，探针要标出来，
-    // 否则日志里会出现一条 (16,14) 的假坐标，让人误以为布局错了。
-    if (box.style.visibility === "hidden") parts.push("状态=等待时钟");
-    parts.push("cal=" + Math.round(cr.width) + "x" + Math.round(cr.height) +
-      "@(" + Math.round(cr.left) + "," + Math.round(cr.top) + ")");
-    parts.push("clock=" + rect("aoClock"));
-    parts.push("usage=" + rect("aoUsage"));
-    parts.push("gap=" + (ck ? Math.round(cr.top - ck.getBoundingClientRect().bottom) : "?"));
-
-    // 宽度是否与时钟一致（用户的核心要求）
-    if (ck) {
-    // 比的是「列宽」：时钟为了让左缘压住 GIT 卡已经跨到整行宽，跟本卡不该等宽
-    var cw = Math.round(window.__AO_CLOCK_COLW__ || ck.getBoundingClientRect().width);
-    parts.push("列宽一致=" + (cw === Math.round(cr.width) ? "是" : "否(" + cw + ")"));
+    var wr = wx ? wx.getBoundingClientRect() : null;
+    var parts = ["cal=" + rect(box), "clock=" + rect(ck), "weather=" + rect(wx)];
+    parts.push("内嵌=" + (ck && box.parentElement === ck ? "是" : "否"));
+    if (wr && wr.height) {
+      var rightOfWeather = cr.left >= wr.right - 0.5;
+      var sharesBand = cr.top < wr.bottom && cr.bottom > wr.top;
+      parts.push("天气右侧=" + (rightOfWeather ? "是" : "否"));
+      parts.push("同一排=" + (rightOfWeather && sharesBand ? "是" : "否"));
+      parts.push("列缝=" + Math.round(cr.left - wr.right));
     }
-    // 和用量面板是否重叠
-    var ur = document.getElementById("aoUsage");
-    if (ur) {
-      var u = ur.getBoundingClientRect();
+
+    var uu = document.getElementById("aoUsage");
+    if (uu) {
+      var u = uu.getBoundingClientRect();
       parts.push("压用量=" + (u.top < cr.bottom - 0.5 ? "是" : "无"));
     }
-    // 右侧底部两个写死偏移的浮层会不会被顶到
     ["hud", "note"].forEach(function (cls) {
       var n = document.querySelector("." + cls);
+      if (!n && cls === "note") n = document.getElementById("note");
       if (!n) return;
       var r = n.getBoundingClientRect();
       if (!r.height) return;
-      var uu = document.getElementById("aoUsage");
-      if (uu) {
-        var a = uu.getBoundingClientRect();
-        var hit = !(a.bottom <= r.top || a.top >= r.bottom || a.right <= r.left || a.left >= r.right);
-        if (hit) parts.push("压" + cls + "=是");
-      }
+      var hit = !(cr.bottom <= r.top || cr.top >= r.bottom || cr.right <= r.left || cr.left >= r.right);
+      if (hit) parts.push("压" + cls + "=是");
     });
-    // 整列底部是否超出舞台
-    var uu2 = document.getElementById("aoUsage") || box;
-    if (sr) {
-      var ub = uu2.getBoundingClientRect().bottom;
-      parts.push("底部余量=" + Math.round(sr.bottom - ub));
+    if (ck) {
+      var kr = ck.getBoundingClientRect();
+      parts.push("卡片底部余量=" + Math.round(cr.bottom - kr.bottom));
+    }
+    var stage = document.querySelector(".stage");
+    if (stage && uu) {
+      var sr = stage.getBoundingClientRect();
+      parts.push("用量距卡片=" + Math.round(uu.getBoundingClientRect().top - cr.bottom));
+      parts.push("底部余量=" + Math.round(sr.bottom - uu.getBoundingClientRect().bottom));
       parts.push("stage=" + Math.round(sr.width) + "x" + Math.round(sr.height));
     }
     parts.push("月=" + ym.textContent.replace(/\s+/g, ""));
@@ -246,22 +189,20 @@
       .then(function () { probeBusy = false; });
   }
 
-  /* ---------------- 挂载 ---------------- */
+  /* ---------------- 挂载到时间卡片内部 ---------------- */
 
   function mount() {
     var stage = document.querySelector(".stage");
-    if (!stage) return false;
+    var clock = document.getElementById("aoClock");
+    if (!stage || !clock) return false;
     if (document.getElementById("aoCalendar")) return true;
-    if (document.getElementById("aoClock")) {
-      // 时钟在就等它先落位，避免先按控件区对齐再跳一下
-    }
 
     var st = document.getElementById("ao-cal-css");
     if (!st) {
       st = el("style");
       st.id = "ao-cal-css";
       st.textContent = CSS;
-      document.head.appendChild(st);
+      (document.head || document.documentElement).appendChild(st);
     }
 
     box = el("div", "ao-cal");
@@ -293,22 +234,21 @@
     foot.appendChild(footR);
     box.appendChild(foot);
 
-    stage.appendChild(box);
-    mountedAt = Date.now();
+    // 关键：不是 stage，而是时间卡片。背景/边框/主题由此统一继承。
+    clock.appendChild(box);
     render(true);
-    place();
+    announceLayout(true);
     probe(true);
 
-    window.addEventListener("resize", function () { place(); });
-    window.addEventListener("ao-clock", function () { place(); });
+    window.addEventListener("resize", function () { announceLayout(false); });
+    window.addEventListener("ao-clock", function () { announceLayout(false); });
 
-    // 跨天检查：30 秒看一次日期，变了就重画（不必整屏轮询）
+    // 跨天检查：30 秒看一次日期，变了就重画；五周/六周切换会改变外层卡片高度。
     setInterval(function () {
-      render(false);
-      place();
-      probe(false);
+      var changed = render(false);
+      announceLayout(changed);
+      probe(changed);
     }, 30000);
-
     return true;
   }
 

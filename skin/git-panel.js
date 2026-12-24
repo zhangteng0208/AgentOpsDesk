@@ -1,5 +1,5 @@
 /* ============================================================================
- * GIT 提交面板 —— 时间模块左侧整列（时钟顶 → 用量底）
+ * GIT 提交面板 —— 时钟卡片下方左侧，与右侧的用量/邮件并排
  *
  * 数据契约（宿主写入 window.__AO_GIT__ 后派发 ao-git 事件）：
  *   { at, enabled, show, intervalSec,
@@ -698,22 +698,19 @@
   function place() {
     if (!box || !box.parentElement) return;
     var stage = box.parentElement;
-    var clock = document.getElementById('aoClock');
     var usage = document.getElementById('aoUsage');
-    var cal = document.getElementById('aoCalendar');
-    if (!clock || !usage) { if (placeTries++ < 25) setTimeout(place, 300); return; }
+    if (!usage) { if (placeTries++ < 25) setTimeout(place, 300); return; }
     placeTries = 0;
 
-    var cr = clock.getBoundingClientRect();
+    var ctls = document.querySelector('.stage .ctls') || document.querySelector('.ctls');
+    if (!ctls) { if (placeTries++ < 25) setTimeout(place, 300); return; }
+    var cr = ctls.getBoundingClientRect();
     var ur = usage.getBoundingClientRect();
     var sr = stage.getBoundingClientRect();
-    var kr = cal ? cal.getBoundingClientRect() : null;
-    if (!cr.height || !ur.height) { if (placeTries++ < 25) setTimeout(place, 300); return; }
+    if (!cr.height || !cr.width || !ur.height) { if (placeTries++ < 25) setTimeout(place, 300); return; }
 
-    // 用户要求：GIT 卡下移，顶边与 CALENDAR 卡齐平（右列自上而下 CLOCK → CALENDAR）。
-    // 日历还没挂载时退回 CLOCK 顶，至少不会飘。
-    var anchorTop = (kr && kr.height) ? kr.top : cr.top;
-    var topPx = Math.round(anchorTop - sr.top);
+    // CLOCK 已移到舞台底部居中；GIT 与用量回到右上工作区，从控件区下沿起排并齐顶。
+    var topPx = Math.round(cr.bottom - sr.top) + GAP;
     box.style.top = topPx + 'px';
 
     // 高度：用户要求「高度随着仓库增加向下展开」—— 取消 336 封顶，按仓库行数把卡片撑开。
@@ -729,14 +726,15 @@
     var note = document.getElementById('note');
     if (note) {
       var nr = note.getBoundingClientRect();
-      if (nr.height && nr.top > anchorTop + 20)
+      if (nr.height && nr.top > sr.top + topPx + 20)
         room = Math.min(room, Math.round(nr.top - sr.top - 10 - topPx));
     }
     box.style.height = Math.max(200, Math.min(natural, room)) + 'px';
 
-    // 横向：左缘压到 CLOCK 左缘。CLOCK 已加宽成「控件区 + GIT 列 + 缝」，
-    // 所以它的左缘就是这一列的左缘；本卡宽度不变，右缘自然还是跟控件区齐平。
-    box.style.left = Math.round(cr.left - sr.left) + 'px';
+    // 横向：GIT 仍留在原来的右侧工作区：从控件区右缘倒推
+    // 「本卡宽 + 缝 + 控件列宽」，与紧邻右边的用量列齐顶。
+    var colW = Math.max(232, Math.round(window.__AO_CLOCK_COLW__ || 232));
+    box.style.left = Math.round(cr.right - sr.left) - colW - GAP - WIDTH + 'px';
     box.style.right = 'auto';
     box.style.width = WIDTH + 'px';
 
@@ -752,7 +750,7 @@
           'git=' + Math.round(r2.width) + 'x' + Math.round(r2.height) +
           '@(' + Math.round(r2.left) + ',' + Math.round(r2.top) + ')' +
           ' 用量(b=' + Math.round(ur.bottom) + ',h=' + Math.round(ur.height) + ')' +
-          ' 对齐日历顶=' + ((kr && kr.height) ? (Math.round(kr.top) === Math.round(r2.top) ? '是(' + Math.round(kr.top) + ')' : '否(' + Math.round(kr.top) + ')') : '无日历') +
+          ' 与用量齐顶=' + (Math.round(r2.top) === Math.round(ur.top) ? '是' : '否(' + Math.round(r2.top) + '/' + Math.round(ur.top) + ')' ) +
           ' cv=' + [dbar, hbar].map(function (c) {
             var cs2 = getComputedStyle(c);
             return Math.round(c.getBoundingClientRect().height) + '/' + cs2.height + '/' + cs2.position;
