@@ -1,7 +1,7 @@
 # AgentOps Desk Rust 迁移：交付记录
 
-> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.13`；v1.1.13 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13)，此前 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 与 [v1.1.11](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11) 的交付证据保留在下方。
-> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，最新增量见第 7 节。
+> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.14`；v1.1.14 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)，此前 [v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13)、[v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 与 [v1.1.11](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11) 的交付证据保留在下方。
+> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，v1.1.13 见第 7 节，最新增量见第 8 节。
 
 ## 1. 迁移后的实际架构
 
@@ -9,7 +9,7 @@
 AgentOpsDesk.exe（Rust / tao + Wry）
  ├─ 桌面层：Win32 Progman / WorkerW 子窗口、鼠标可交互或壁纸模式、4 秒归属复核
  ├─ 托盘与原生对话框：主题、显示器、Git、天气、交互、显示隐藏、重新加载、更新
- ├─ WebView2：保留 app/index.html + 10 个现有皮肤，初始化前注入配色、品牌和标志
+ ├─ WebView2：保留 app/index.html + 11 个随包皮肤，初始化前注入配色、品牌和标志
  ├─ desk-bridge 线程：127.0.0.1 原生 HTTP、三源解析/事件、IMAP 后台缓存、企微状态
  ├─ 定时采集：Rust 系统/进程/Git/天气/用量命令调度
  └─ 更新客户端/独立 AgentOpsDesk.Updater.exe：校验、备份、替换、重启确认与回滚
@@ -144,3 +144,26 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 - 包内 `AgentOpsDesk.exe`：8,929,792 字节，SHA-256 `9fd841cd79dc4b371db44b93ce3c9b9c78a0cfc30cd4b73e5ebc1171b919704f`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `ad20f9e8cdebe4b003e74d27e1eb4782af365980fcb51705f9e128f2062d5a53`。
 - staged payload 以 `--smoke --root ... --config _dist\verify-v1.1.13\smoke-config.json --port 19033` 隔离运行：退出码 0，进程墙钟约 7.31 秒；日志确认自动识别自身根目录、11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19033 端口已释放，10:23:40 启动的验收实例 PID 11024 仍监听 8778。
 - 原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.13`、`latestVersion=1.1.13`、`available=false`、`error=null`、`assetSize=4116230`，下载与校验地址均指向 v1.1.13 正式资产。本次交付范围为提交、推送与 GitHub Release；本机已安装部署目录未切换，验收实例继续运行。
+
+## 8. v1.1.14：CHRONOS HUD 与六项实时天气
+
+### 界面增量
+
+- `skin/clock-panel.js` 将原来的三栏时钟重做为 CHRONOS HUD：左栏以分段刻度、发光读数和日期轴突出本地时间；中栏放大实时温度、天气状态与体感，保留今日及未来五天高低温；右栏把月历并入同一遥测外框。宽屏基准宽度保持 786px，并适配 1440px 宽视口和减少动态效果模式。
+- 天气细节改为 **3×2 六格**：湿度、风速、阵风、降水概率、气压、紫外线指数。每个指标有独立色调和单位，保留加载、无数据及采集异常状态，不用占位数值冒充实时天气。
+- 暗色与亮色主题分别校正主读数、辅助标签、相邻月日期和次要说明的对比度；保留真实数据刷新、跨天更新和无障碍读屏标签。
+
+### 验证记录
+
+- `node --check` 遍历全部 11 个随包皮肤及隔离预览脚本通过；`git diff --check`、`cargo fmt --check`、`cargo clippy --offline --workspace --all-targets -- -D warnings` 通过。
+- 隔离预览回归退出码 0，核对六项天气指标、三栏 HUD、暗/亮主题、窄高度与减少动态效果；实机 CDP 在全新启动的 WebView 中确认新样式已加载、真实 open-meteo 天气填充六格，底部三栏与周围卡片无越界或重叠。
+- 发布脚本实跑 `cargo test --workspace`：`desk-app` 9 passed / 1 ignored，`desk-bridge` 73 passed，`desk-core` 6 passed，其余目标无失败用例；`cargo build --release --locked` 生成 v1.1.14 宿主与更新器。
+
+### v1.1.14 发布物与验收
+
+- 源码提交 `67fbc97893705c93d4f2e4f575b39d03d196cf25`（`feat: redesign chronos HUD and expose weather metrics`），已推送至 `origin/main`；标签 `v1.1.14` 指向该提交。发布说明见 `release-notes/v1.1.14.md`。
+- `_dist\v1.1.14\AgentOpsDesk-win-x64.zip`：4,118,969 字节，SHA-256 `b645228bc0b68026f7787fb291d1f2e0f4b1f131c08641afbee1da65822fe97e`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 17 个文件：两 Rust EXE、页面、11 个皮肤和 3 个企微辅助脚本；日历与时钟两个更新皮肤的包内哈希与工作树一致，未包含日志、本机配置、会话或备份。
+- [GitHub Release v1.1.14](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-25T03:54:30Z`；ZIP 与 `.sha256` 两个资产均为 `uploaded`。
+- 包内 `AgentOpsDesk.exe`：8,929,792 字节，SHA-256 `4d82dff040b1b7a06e57695f44c27cb97407519766a2cb1ee7a516a908da0a53`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `cbae310d069a09844ba85aae602117671ac7da39d25a6e0088833d21c6e16387`。
+- 重新下载的 ZIP 解压至 `_dist\verify-v1.1.14\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.14\smoke-config.json --port 19034` 隔离启动：退出码 0，墙钟约 6.47 秒；日志确认自动识别自身根目录、11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19034 端口已释放，正式实例 PID 18668 仍独占 `127.0.0.1:8778`。
+- 原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.14`、`latestVersion=1.1.14`、`available=false`、`error=null`、`assetSize=4118969`，下载与校验地址均指向 v1.1.14 正式资产。本次交付范围为提交、推送与 GitHub Release；本机已安装部署目录未切换，正式实例继续运行。
