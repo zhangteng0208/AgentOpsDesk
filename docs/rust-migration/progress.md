@@ -1,7 +1,7 @@
 # AgentOps Desk Rust 迁移：交付记录
 
-> 当前交付：2026-12-24，`main`，workspace 版本 `1.1.12`；v1.1.12 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12)，此前 [v1.1.11](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11) 的交付证据保留在下方。
-> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；最新增量见第 6 节。
+> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.13`；v1.1.13 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13)，此前 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 与 [v1.1.11](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11) 的交付证据保留在下方。
+> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，最新增量见第 7 节。
 
 ## 1. 迁移后的实际架构
 
@@ -119,3 +119,22 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 - staged payload 直接运行 `--smoke --config` 隔离配置：自动识别自身根目录，真实看板与 IPC、系统/进程首轮正常，退出码 0，约 10.4 秒；未改正式配置，未残留测试进程。
 - 最终正式实例 PID 13864（2026-12-24 12:39:06 启动）：监听 `127.0.0.1:8778`，三源 API available，`/api/sources` 实测 `dsh:True, codex:True, claude:True`；桌面层 `attached=true`、`Interactive=true`；桥接就绪 0.631 s，桌面挂载 6.047 s，页面加载完成 8.424 s，用量在 10.728 s 原生采集成功。诊断端口 9222/9223/19031 等未在监听；原生更新器检查示例返回 `currentVersion=1.1.12`、`latestVersion=1.1.12`、`available=false`。
 - 部署前备份：`_backup-rust-v1.1.12-pre-published-20261224-123905` 保存本轮开发构建（含布局与登录功能，尚未升正式版本号）及旧更新器；`_backup-rust-od-login-20261224-105137` 保存 v1.1.11 发布版。更早各轮备份保持原样。
+
+## 7. v1.1.13：HUD 切角外框与 OPEN DESIGN 遥测卡
+
+### 界面增量
+
+- 新增 `skin/00-hud-frame.js`，为 SYS MONITOR、PROCESSES、MAIL、GIT 与 WORKFLOW / REVIEW STATE 提供统一切角 HUD 外框。外轮廓右上/左下切角 15px，内层缩进 1px 形成描边；颜色全部由现有主题变量混色，保留各面板数据、动效、位置及显示开关。过期状态继续降亮，`prefers-reduced-motion` 下关闭装饰动画。
+- 外框在文档 `loading` 阶段只注册 `DOMContentLoaded`，就绪后再插入样式，避免宿主 `AddScriptToExecuteOnDocumentCreated` 的早期执行落在过渡文档中；该问题曾导致仅日志显示“已注入”但实屏仍是旧直角框。
+- 重写 `skin/usage-panel.js` 的 OPEN DESIGN 主视觉：环形仪表按真实剩余百分比绘制，右侧显示钱包与刷新倒计时；28 段余量轨按剩余额度逐段填充，末段可为部分长度，扫光裁切在相同范围。多周期只取最紧者做主仪表，其余保留紧凑行；无额度窗口时不画空环或空进度条。错误、过期、取消续订及订阅状态提示继续展示。
+- 新增读屏标签、亮色主题文本阴影收敛和容器宽度自适应。额度数据来源、秒级倒计时更新、主题切换与其他数据源渲染路径保持原约定。
+
+### 验证记录
+
+- 隔离预览环境以真实宿主样式和皮肤加载 mock 额度数据，检查深色/亮色主题、主仪表与分段余量轨、钱包/倒计时、多周期、无数据与过期状态。1920×1080 主场景中，SYS、PROCESS、OPEN DESIGN、GIT、MAIL 与 NOTE 六个区域无根节点交叠。
+- 10:23:40 启动的正式实例加载修改后的真实数据，实屏像素核对 SYS 外轮廓右上边在切角处终止并由斜边连接，确认外框已保留到最终文档，而非停留在样式注入日志。
+- `node --check skin/usage-panel.js` 与 `node --check skin/00-hud-frame.js` 通过；Rust 测试、发布构建与资产校验结果在最终回填后记录于此。
+
+### v1.1.13 正式实例与发布物
+
+发布与资产校验结果在最终回填后记录于此。

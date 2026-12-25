@@ -26,67 +26,190 @@
   if (window.__AO_USAGE_PANEL__) return;
   window.__AO_USAGE_PANEL__ = true;
 
-  /* 颜色全部走页面自己的 CSS 变量，所以换夜间配色时面板跟着变，不用改这里 */
+  /* 颜色全部走页面自己的 CSS 变量；层叠、辉光只用这些变量的透明度混色，六套主题自动适配。 */
   var CSS = [
+    /* ── 外壳：切角玻璃 + 细描边 + 右上角遥测光晕 ─────────────────────── */
     ".ao-usage{position:absolute;z-index:2;left:auto;right:14px;top:170px;width:232px;box-sizing:border-box;",
-    "display:grid;padding:9px 10px 8px;pointer-events:none;",
-    "background:color-mix(in srgb,var(--panel) 86%,transparent);",
-    "border:1px solid var(--hair);border-left:2px solid var(--accent);",
-    "text-shadow:0 0 2px var(--bg),0 0 6px var(--bg),0 0 12px var(--bg);",
-    "transition:opacity .5s ease,width .2s ease,top .25s ease;overflow:hidden}",
-    ".ao-usage.stale{opacity:.5}",
-    ".ao-usage .uh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;",
-    "border-bottom:1px solid var(--hair);padding-bottom:6px;margin-bottom:8px}",
-    ".ao-usage .ut{font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}",
-    ".ao-usage .ut i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);",
-    "letter-spacing:.06em;margin-left:6px}",
-    ".ao-usage .ua{font-size:8.5px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;",
-    "flex:none;max-width:56%;overflow:hidden;text-overflow:ellipsis}",
-    ".ao-usage .msg{font-size:9px;color:var(--mute);font-family:var(--cjk);line-height:1.5;",
-    "white-space:normal;overflow-wrap:anywhere}",       // 失败原因是给人看的，宁可折行也不许被省略号吃掉
-    ".ao-usage .msg.rs{color:var(--ink2)}",             // 从命令输出里挑出来的那句原因
-    ".ao-usage .msg.fix{color:var(--accent)}",          // 可执行的修复提示
+    "display:block;padding:0;pointer-events:none;background:none;border:0;color:var(--ink);",
+    "font-family:var(--font);text-shadow:none;",
+    "transition:opacity .4s ease,width .2s ease,top .25s ease}",
+    ".ao-usage.stale{opacity:.55;filter:saturate(.55)}",
+    ".ao-usage .uw{position:relative;padding:1px;filter:drop-shadow(0 12px 20px rgba(0,0,0,.5))",
+    "drop-shadow(0 0 14px color-mix(in srgb,var(--accent) 10%,transparent));",
+    "background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 72%,var(--hair)) 0%,var(--hair) 22%,",
+    "var(--hair2) 50%,color-mix(in srgb,var(--accent) 48%,var(--hair)) 100%);",
+    "clip-path:polygon(0 0,calc(100% - 15px) 0,100% 15px,100% 100%,15px 100%,0 calc(100% - 15px));",
+    "animation:aoUIn .5s cubic-bezier(.2,.8,.2,1) both}",
+    ".ao-usage .uw-in{position:relative;isolation:isolate;overflow:hidden;padding:10px 11px 8px;container:aoquota / inline-size;",
+    "background:radial-gradient(110% 78% at 100% 0%,color-mix(in srgb,var(--accent) 16%,transparent) 0%,transparent 58%),",
+    "linear-gradient(152deg,color-mix(in srgb,var(--panel) 95%,transparent) 0%,color-mix(in srgb,var(--band) 92%,transparent) 100%);",
+    "clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}",
+    // 微型网格只露在右上方，像遥测扫描垫层；不遮挡任何数字
+    ".ao-usage .uw-in::before{content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;opacity:.6;",
+    "background-image:linear-gradient(color-mix(in srgb,var(--accent) 10%,transparent) 1px,transparent 1px),",
+    "linear-gradient(90deg,color-mix(in srgb,var(--accent) 8%,transparent) 1px,transparent 1px);background-size:14px 14px;",
+    "-webkit-mask-image:radial-gradient(92% 70% at 96% 0%,#000 0%,transparent 68%);mask-image:radial-gradient(92% 70% at 96% 0%,#000 0%,transparent 68%)}",
+    ".ao-usage .uw-in::after{content:'';position:absolute;z-index:2;right:0;top:0;width:52px;height:1px;pointer-events:none;",
+    "background:linear-gradient(90deg,transparent,var(--accent));opacity:.85;",
+    "box-shadow:0 0 8px color-mix(in srgb,var(--accent) 60%,transparent)}",
+    /* ── 头部 ─────────────────────────────────────────────────────── */
+    ".ao-usage .uh{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0;",
+    "padding-bottom:7px;margin-bottom:9px;border-bottom:1px solid color-mix(in srgb,var(--hair) 86%,transparent)}",
+    ".ao-usage .ulead{display:flex;align-items:center;gap:6px;min-width:0}",
+    ".ao-usage .usig{position:relative;flex:none;width:12px;height:12px;margin:0 1px;display:grid;place-items:center;",
+    "transform:rotate(45deg);border:1px solid color-mix(in srgb,var(--accent) 70%,transparent);border-radius:1px;",
+    "background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,transparent),transparent);",
+    "box-shadow:0 0 7px color-mix(in srgb,var(--accent) 38%,transparent),inset 0 0 4px color-mix(in srgb,var(--accent) 28%,transparent)}",
+    ".ao-usage .usig::after{content:'';width:4px;height:4px;background:var(--accent);",
+    "box-shadow:0 0 6px color-mix(in srgb,var(--accent) 85%,transparent)}",
+    ".ao-usage .ut{display:flex;align-items:baseline;font-size:9.5px;font-weight:800;letter-spacing:.085em;white-space:nowrap;min-width:0;",
+    "overflow:hidden;text-overflow:ellipsis;color:var(--ink)}",
+    ".ao-usage .ut i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);font-size:8px;",
+    "letter-spacing:.06em;margin-left:5px}",
+    ".ao-usage .ua{font-family:var(--font);font-size:7.5px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;",
+    "flex:none;max-width:52%;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}",
+    ".ao-usage .ua .utime{color:var(--c-text)}",
+    /* ── 额度主体：环形仪表 + 右侧信息瓦片 ──────────────────────────── */
+    ".ao-usage .ubody{position:relative;z-index:1;display:block;min-width:0}",
+    ".ao-usage .uhero{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:9px;align-items:center;min-width:0}",
+    ".ao-usage .ugauge{position:relative;width:112px;height:112px;display:grid;place-items:center;flex:none}",
+    ".ao-usage .ugauge svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:rotate(-90deg)}",
+    ".ao-usage .utrack{fill:none;stroke:color-mix(in srgb,var(--hair) 84%,var(--band));stroke-width:7.5}",
+    ".ao-usage .uticks{fill:none;stroke:color-mix(in srgb,var(--accent) 42%,transparent);stroke-width:2.4;stroke-dasharray:.5 1.1;",
+    "transform-origin:60px 60px;animation:aoUOrbit 30s linear infinite}",
+    ".ao-usage .uarc{fill:none;stroke:url(#aoUGrad);stroke-width:7.5;stroke-linecap:round;",
+    "filter:drop-shadow(0 0 3px color-mix(in srgb,var(--accent) 52%,transparent));",
+    "animation:aoUArcIn .9s cubic-bezier(.16,1,.3,1) both}",
+    ".ao-usage .ustop1{stop-color:var(--ink2)}.ao-usage .ustop2{stop-color:var(--accent)}.ao-usage .ustop3{stop-color:var(--c-hi)}",
+    ".ao-usage .ugauge.hot .uarc{stroke:var(--c-hot);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c-hot) 58%,transparent))}",
+    ".ao-usage .ugauge.hot .uticks{stroke:color-mix(in srgb,var(--c-hot) 56%,transparent)}",
+    ".ao-usage .ugauge.zero .uarc{opacity:0}",
+    ".ao-usage .ugauge .uc{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;min-width:0}",
+    ".ao-usage .ugauge .uval{font-family:var(--font);font-size:25px;font-weight:700;letter-spacing:-.075em;white-space:nowrap;",
+    "color:var(--ink);font-variant-numeric:tabular-nums;text-shadow:0 0 12px color-mix(in srgb,var(--accent) 38%,transparent)}",
+    ".ao-usage .ugauge .uval small{font-size:10px;font-weight:600;letter-spacing:0;color:var(--accent);margin-left:2px}",
+    ".ao-usage .ugauge.hot .uval{color:var(--c-hot)}.ao-usage .ugauge.hot .uval small{color:var(--c-hot)}",
+    ".ao-usage .ugauge .usub{font-family:var(--cjk);font-size:8px;font-weight:500;letter-spacing:.06em;color:var(--mute);margin-top:6px;white-space:nowrap}",
+    ".ao-usage .ustack{display:grid;align-content:center;gap:6px;min-width:0}",
+    ".ao-usage .utile{position:relative;overflow:hidden;min-width:0;padding:7px 8px 7px 9px;border:1px solid color-mix(in srgb,var(--hair) 88%,transparent);",
+    "background:linear-gradient(135deg,color-mix(in srgb,var(--band) 84%,transparent),color-mix(in srgb,var(--panel) 46%,transparent))}",
+    ".ao-usage .utile::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;",
+    "background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 8%,transparent));opacity:.8}",
+    ".ao-usage .utile::after{content:'';position:absolute;right:-10px;top:-10px;width:28px;height:28px;transform:rotate(45deg);",
+    "border:1px solid color-mix(in srgb,var(--accent) 14%,transparent);pointer-events:none}",
+    ".ao-usage .uk{display:flex;align-items:center;gap:4px;font-family:var(--cjk);font-size:8px;line-height:1;color:var(--mute);",
+    "letter-spacing:.07em;white-space:nowrap}",
+    ".ao-usage .uk .uic{width:10px;height:10px;fill:none;stroke:var(--ink2);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;flex:none;opacity:.9}",
+    ".ao-usage .uwallet .uamount{display:block;margin-top:5px;font-family:var(--font);font-size:19px;line-height:1.3;font-weight:700;",
+    "letter-spacing:-.04em;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+    ".ao-usage .urefresh .urt{display:flex;align-items:baseline;margin-top:5px;line-height:1;min-height:24px;color:var(--accent);",
+    "white-space:nowrap;font-variant-numeric:tabular-nums}",
+    ".ao-usage .urefresh .urt b{font-family:var(--font);font-size:19px;line-height:24px;font-weight:700;letter-spacing:-.04em;",
+    "text-shadow:0 0 10px color-mix(in srgb,var(--accent) 40%,transparent)}",
+    ".ao-usage .urefresh .urt i{font-style:normal;font-size:9px;font-weight:600;color:var(--ink2);margin:0 4px 0 1px;letter-spacing:.01em}",
+    ".ao-usage .urefresh .urt i:last-child,.ao-usage .urefresh .urt .urtxt{margin-right:0}",
+    ".ao-usage .urefresh .urt .urtxt{font-family:var(--cjk);font-size:10px;font-weight:500;letter-spacing:.06em;color:var(--ink2)}",
+    ".ao-usage .urefresh .udate{margin-top:5px;font-family:var(--font);font-size:7.5px;line-height:1;letter-spacing:.02em;",
+    "color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}",
+    ".ao-usage .urefresh .udate::before{content:'↳ ';color:var(--ink2);opacity:.75}",
+    /* ── 分段余量轨：真实剩余比例 + 一道扫光 + 游标 ──────────────────── */
+    ".ao-usage .ufuel{position:relative;margin-top:10px;min-width:0}",
+    ".ao-usage .ufhead{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:7px;min-width:0}",
+    ".ao-usage .uflabel{display:flex;align-items:center;gap:5px;min-width:0;font-family:var(--cjk);font-size:9px;font-weight:500;color:var(--ink2);",
+    "letter-spacing:.03em;white-space:nowrap}",
+    ".ao-usage .uflabel .us{flex:none;font-size:7px;line-height:1;padding:2px 4px;border:1px solid color-mix(in srgb,var(--accent) 36%,transparent);",
+    "color:var(--ink2);background:color-mix(in srgb,var(--accent) 10%,transparent);letter-spacing:.08em}",
+    ".ao-usage .ufuel.hot .uflabel .us{color:var(--c-hot);border-color:color-mix(in srgb,var(--c-hot) 48%,transparent);background:color-mix(in srgb,var(--c-hot) 10%,transparent)}",
+    ".ao-usage .ufunds{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;color:var(--mute);font-size:8px;letter-spacing:.01em}",
+    ".ao-usage .ufunds b{font-family:var(--font);font-size:12px;font-weight:700;letter-spacing:-.03em;color:var(--ink)}",
+    ".ao-usage .ufuel.hot .ufunds b{color:var(--c-hot)}",
+    ".ao-usage .utrackline{position:relative;margin:2px 2px 0;min-width:0}",
+    ".ao-usage .usegs{display:flex;align-items:stretch;gap:2px;height:12px;min-width:0}",
+    ".ao-usage .useg{position:relative;display:block;flex:1 1 0;min-width:0;height:100%;overflow:hidden;transform:skewX(-17deg);",
+    "background:color-mix(in srgb,var(--hair) 48%,transparent);border:1px solid color-mix(in srgb,var(--hair) 76%,transparent)}",
+    ".ao-usage .useg i{display:block;height:100%;width:0;",
+    "background:linear-gradient(180deg,var(--accent) 0%,var(--ink2) 100%);",
+    "box-shadow:0 0 6px color-mix(in srgb,var(--accent) 50%,transparent)}",
+    ".ao-usage .ufuel.hot .useg{border-color:color-mix(in srgb,var(--c-hot) 26%,var(--hair))}",
+    ".ao-usage .ufuel.hot .useg i{background:linear-gradient(180deg,var(--c-hot) 0%,var(--c-line) 100%);",
+    "box-shadow:0 0 7px color-mix(in srgb,var(--c-hot) 55%,transparent)}",
+    ".ao-usage .usweepmask{position:absolute;left:0;top:0;bottom:0;overflow:hidden;pointer-events:none}",
+    ".ao-usage .uglint{position:absolute;left:0;top:0;bottom:0;width:42%;",
+    "background:linear-gradient(100deg,transparent 0%,color-mix(in srgb,var(--c-hi) 72%,transparent) 50%,transparent 100%);",
+    "mix-blend-mode:screen;opacity:.72;transform:translateX(-160%) skewX(-17deg);animation:aoUScan 4.6s cubic-bezier(.4,0,.2,1) infinite}",
+    ".ao-usage .upin{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--accent);",
+    "box-shadow:0 0 5px color-mix(in srgb,var(--accent) 82%,transparent)}",
+    ".ao-usage .upin::after{content:'';position:absolute;left:-2px;top:-2px;width:5px;height:5px;transform:rotate(45deg);",
+    "background:var(--c-hi);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 85%,transparent)}",
+    ".ao-usage .ufuel.hot .upin{background:var(--c-hot);box-shadow:0 0 5px color-mix(in srgb,var(--c-hot) 82%,transparent)}",
+    ".ao-usage .uscale{display:flex;justify-content:space-between;margin-top:3px;padding:0 2px;font-family:var(--font);font-size:6.5px;line-height:1;",
+    "letter-spacing:.04em;color:var(--mute);opacity:.68;font-variant-numeric:tabular-nums}",
+    /* ── 套餐条 / 告警 ─────────────────────────────────────────────── */
+    ".ao-usage .uplan{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:6px;min-width:0;",
+    "border-top:1px dashed color-mix(in srgb,var(--hair) 70%,transparent);font-size:7.5px;line-height:1.25;color:var(--mute);white-space:nowrap}",
+    ".ao-usage .uplan .upk{flex:none;padding:1px 4px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);font-family:var(--font);",
+    "font-size:6.5px;font-weight:700;letter-spacing:.1em;color:var(--accent)}",
+    ".ao-usage .uplan .upv{min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--cjk);letter-spacing:.04em}",
+    ".ao-usage .ualert{margin-top:7px}",
+    /* ── 页脚 ─────────────────────────────────────────────────────── */
+    ".ao-usage .uf{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:8px;",
+    "margin-top:8px;padding-top:6px;min-width:0;border-top:1px solid color-mix(in srgb,var(--hair) 84%,transparent);",
+    "font-size:8px;line-height:1.25;color:var(--mute);letter-spacing:.025em;font-variant-numeric:tabular-nums}",
+    ".ao-usage .uf>span,.ao-usage .usync{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
+    ".ao-usage .usync{display:flex;align-items:center;gap:5px;flex:none}",
+    ".ao-usage .usync .udot{flex:none;width:4px;height:4px;border-radius:50%;background:var(--accent);",
+    "box-shadow:0 0 6px color-mix(in srgb,var(--accent) 86%,transparent);animation:aoUPulse 2.8s ease-in-out infinite}",
+    ".ao-usage .uf .uplanfoot{color:var(--mute);text-align:right;overflow:hidden;text-overflow:ellipsis}",
+    /* ── 通用消息 / DSH 本机用量 / 多窗口的紧凑行 ────────────────────── */
+    ".ao-usage .msg{font-size:9px;color:var(--mute);font-family:var(--cjk);line-height:1.55;white-space:normal;overflow-wrap:anywhere}",
+    ".ao-usage .msg.rs{color:var(--ink2)}",
+    ".ao-usage .msg.fix{color:var(--accent)}",
     ".ao-usage .g{margin-bottom:8px}",
     ".ao-usage .g:last-of-type{margin-bottom:6px}",
-    ".ao-usage .gh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}",
+    ".ao-usage .gh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:5px}",
     ".ao-usage .gh b{font-size:8.5px;font-weight:800;letter-spacing:.12em;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}",
-    ".ao-usage .gh em{font-style:normal;font-size:8px;color:var(--mute);letter-spacing:.06em;",
-    "font-variant-numeric:tabular-nums;white-space:nowrap}",
-    // 标签列 / 条形列 / 百分比列；列间距照旧，行间距压紧，整块更紧凑
-    ".ao-usage .p{display:grid;grid-template-columns:34px minmax(0,1fr) 36px;",
-    "column-gap:6px;row-gap:3px;align-items:center;font-size:9px}",
-    ".ao-usage .p+.p{margin-top:2px}",
+    ".ao-usage .gh em{font-style:normal;font-size:8px;color:var(--mute);letter-spacing:.06em;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}",
+    ".ao-usage .p{display:grid;grid-template-columns:34px minmax(0,1fr) 36px;column-gap:6px;row-gap:3px;align-items:center;font-size:9px}",
+    ".ao-usage .p+.p{margin-top:3px}",
     ".ao-usage .lab{color:var(--mute);letter-spacing:.06em;font-family:var(--cjk);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    // 条子按真实百分比画；额度几乎没用时填充很短，所以底色里先铺 25/50/75% 三根
-    // 极淡的定位线，让空条也看得出是个刻度盘，而不是「没画出来」。
-    // 轨道底：25/50/75% 各一根极淡的定位线，空条也看得出是个刻度盘、而不是「没画出来」。
     ".ao-usage .bar{position:relative;height:7px;border:1px solid var(--hair);overflow:hidden;background:",
-    "linear-gradient(var(--hair) 0 0) 25% 0/1px 100% no-repeat,",
-    "linear-gradient(var(--hair) 0 0) 50% 0/1px 100% no-repeat,",
+    "linear-gradient(var(--hair) 0 0) 25% 0/1px 100% no-repeat,linear-gradient(var(--hair) 0 0) 50% 0/1px 100% no-repeat,",
     "linear-gradient(var(--hair) 0 0) 75% 0/1px 100% no-repeat,var(--band)}",
-    // 填充：整条都不透明（--ink2 → --accent），一是亮、二是任何截图路径都能完整看到长度。
-    // 宽度就是百分比本身，不挂动画/过渡 —— 条形长度应当永远等于「布局事实」。
-    ".ao-usage .bar span{position:absolute;left:0;top:0;bottom:0;min-width:2px;",
-    "background:linear-gradient(90deg,var(--ink2),var(--accent))}",
+    ".ao-usage .bar span{position:absolute;left:0;top:0;bottom:0;min-width:2px;background:linear-gradient(90deg,var(--ink2),var(--accent))}",
     ".ao-usage .bar.hot span{background:linear-gradient(90deg,var(--c-line),var(--c-hot))}",
     ".ao-usage .bar::after{content:'';position:absolute;inset:0;pointer-events:none;",
     "background:repeating-linear-gradient(to right,transparent 0 3px,var(--bg) 3px 4px);opacity:.45}",
-    ".ao-usage .pc{text-align:right;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}",
-    ".ao-usage .pc.hot{color:var(--c-hot)}",
-    ".ao-usage .ex{grid-column:2 / 4;display:flex;justify-content:space-between;gap:8px;",
-    "font-size:8px;color:var(--mute);font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}",
-    ".ao-usage .ex .rt{color:var(--ink2);flex:none}",
-    ".ao-usage .ex span{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}",
-    ".ao-usage .uf{border-top:1px solid var(--hair);padding-top:5px;font-size:8px;color:var(--mute);",
-    "display:grid;gap:2px;font-variant-numeric:tabular-nums}",
-    ".ao-usage .uf span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-    // Open Design 版：账号级数字行（没有百分比可画，就不硬塞进度条）
-    ".ao-usage .kv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;",
-    "font-size:9px;padding:1px 0;font-variant-numeric:tabular-nums;min-width:0}",
-    ".ao-usage .kv em{font-style:normal;color:var(--mute);font-family:var(--cjk);letter-spacing:.04em;",
-    "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".ao-usage .pc{text-align:right;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}.ao-usage .pc.hot{color:var(--c-hot)}",
+    ".ao-usage .ex{grid-column:2 / 4;display:flex;justify-content:space-between;gap:8px;font-size:8px;color:var(--mute);",
+    "font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}",
+    ".ao-usage .ex .rt{color:var(--ink2);flex:none}.ao-usage .ex span{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}",
+    ".ao-usage .kv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:9px;padding:1.5px 0;font-variant-numeric:tabular-nums;min-width:0}",
+    ".ao-usage .kv em{font-style:normal;color:var(--mute);font-family:var(--cjk);letter-spacing:.04em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".ao-usage .kv b{font-weight:500;color:var(--ink);white-space:nowrap;flex:none}",
-    ".ao-usage .gh em{min-width:0;overflow:hidden;text-overflow:ellipsis}",
+    ".ao-usage .ualts{margin-top:9px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--hair) 70%,transparent)}",
+    /* ── 亮色主题仍保持可读；网格背景降到极低 ───────────────────────── */
+    ":root[data-theme='light'] .ao-usage .uamount,:root[data-theme='light'] .ao-usage .ugauge .uval{text-shadow:none}",
+    /* ── 列宽 ≥ 258px 时放大仪表与金额，把额外空间用起来 ──────────── */
+    "@container aoquota (min-width:245px){",
+    ".ao-usage .uh{padding-bottom:8px;margin-bottom:10px}",
+    ".ao-usage .ut{font-size:10px}.ao-usage .ua{font-size:8px}",
+    ".ao-usage .uhero{grid-template-columns:124px minmax(0,1fr);column-gap:13px}",
+    ".ao-usage .ugauge{width:124px;height:124px}.ao-usage .ugauge .uval{font-size:28px}.ao-usage .ugauge .uval small{font-size:11px}",
+    ".ao-usage .ugauge .usub{font-size:8.5px;margin-top:7px}",
+    ".ao-usage .utile{padding:9px 10px 9px 11px}.ao-usage .uk{font-size:8.5px}.ao-usage .uk .uic{width:11px;height:11px}",
+    ".ao-usage .uwallet .uamount{font-size:22px;margin-top:6px}.ao-usage .urefresh .urt b{font-size:22px;line-height:28px}",
+    ".ao-usage .urefresh .urt{min-height:28px;margin-top:6px}.ao-usage .urefresh .udate{font-size:8px}",
+    ".ao-usage .ufuel{margin-top:11px}.ao-usage .uflabel{font-size:9.5px}.ao-usage .ufunds b{font-size:13px}",
+    ".ao-usage .usegs{height:13px;gap:3px}.ao-usage .uf{margin-top:9px}",
+    "}",
+    /* ── 动效：只让仪表刻度缓转、余量轨扫光、在线点呼吸；入场短促 ──────── */
+    "@keyframes aoUIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}",
+    "@keyframes aoUOrbit{to{transform:rotate(360deg)}}",
+    "@keyframes aoUArcIn{from{stroke-dashoffset:var(--ucirc)}to{stroke-dashoffset:var(--uoff)}}",
+    "@keyframes aoUScan{0%{transform:translateX(-160%) skewX(-17deg)}55%,100%{transform:translateX(340%) skewX(-17deg)}}",
+    "@keyframes aoUPulse{0%,100%{opacity:.5;box-shadow:0 0 3px color-mix(in srgb,var(--accent) 50%,transparent)}50%{opacity:1;box-shadow:0 0 8px color-mix(in srgb,var(--accent) 92%,transparent)}}",
+    "@media (prefers-reduced-motion:reduce){.ao-usage,.ao-usage *{animation:none !important;transition:none !important}",
+    ".ao-usage .uw{opacity:1;transform:none}.ao-usage .uglint{display:none}}",
     "@media (max-width:1500px){.ao-usage{right:10px}}",
     "@media (max-width:1150px){.ao-usage{display:none}}"
   ].join("");
@@ -206,6 +329,210 @@
     return pad2(d2.getMonth() + 1) + "-" + pad2(d2.getDate());
   }
 
+  /** 倒计时到分钟；大数字和单位分开给环形仪表旁的信息瓦片用 */
+  function whenShortTime(iso) {
+    var t = Date.parse(iso);
+    if (!isFinite(t)) return "";
+    var d = new Date(t);
+    return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function remainTokens(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return null;
+    var s = Math.floor((d.getTime() - Date.now()) / 1000);
+    if (s <= 0) return { refreshed: true, tokens: [] };
+    var day = Math.floor(s / 86400), hr = Math.floor((s % 86400) / 3600), min = Math.floor((s % 3600) / 60);
+    var tokens = [];
+    if (day > 0) {
+      tokens.push({ v: String(day), u: "d" });
+      if (hr > 0) tokens.push({ v: String(hr), u: "h" });
+    } else if (hr > 0) {
+      tokens.push({ v: String(hr), u: "h" });
+      if (min > 0) tokens.push({ v: String(min), u: "m" });
+    } else {
+      tokens.push({ v: String(Math.max(1, Math.round(s / 60))), u: "m" });
+    }
+    return { refreshed: false, tokens: tokens };
+  }
+
+  function paintHeroRemain(node, iso) {
+    node.textContent = "";
+    var x = remainTokens(iso);
+    if (!x) { node.appendChild(el("span", "urtxt", iso ? String(iso) : "—")); return; }
+    if (x.refreshed) { node.appendChild(el("span", "urtxt", "已刷新")); return; }
+    x.tokens.forEach(function (t) {
+      node.appendChild(el("b", null, t.v));
+      node.appendChild(el("i", null, t.u));
+    });
+  }
+
+  /* ---------------- Open Design 遥测卡组件 ---------------- */
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  function svgNode(tag, attrs) {
+    var n = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, String(attrs[k]));
+      }
+    }
+    return n;
+  }
+
+  function uiIcon(kind) {
+    var s = svgNode("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", "class": "uic" });
+    if (kind === "wallet") {
+      s.appendChild(svgNode("path", { d: "M2.2 5.2h10.2a1.2 1.2 0 0 1 1.2 1.2v6.1a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2V4.4a1.2 1.2 0 0 1 1.2-1.2h9.2v2H2.2z" }));
+      s.appendChild(svgNode("path", { d: "M10.4 8.2h3.3v2.3h-3.3a1.15 1.15 0 0 1 0-2.3z" }));
+    } else {
+      s.appendChild(svgNode("circle", { cx: 8, cy: 8, r: 6 }));
+      s.appendChild(svgNode("path", { d: "M8 4.6V8l2.3 1.4" }));
+    }
+    return s;
+  }
+
+  /** 环形仪表：弧长 = 真实剩余比例；外圈细刻度只做遥测氛围 */
+  function makeGauge(left, label, low) {
+    var g = el("div", "ugauge" + (low ? " hot" : "") + (left <= 0 ? " zero" : ""));
+    g.setAttribute("role", "img");
+    g.setAttribute("aria-label", (label || "额度") + "剩余 " + pct(left));
+
+    var svg = svgNode("svg", { viewBox: "0 0 120 120", "aria-hidden": "true", focusable: "false" });
+    var defs = svgNode("defs");
+    var grad = svgNode("linearGradient", { id: "aoUGrad", x1: "0%", y1: "0%", x2: "100%", y2: "100%" });
+    grad.appendChild(svgNode("stop", { offset: "0%", "class": "ustop1" }));
+    grad.appendChild(svgNode("stop", { offset: "55%", "class": "ustop2" }));
+    grad.appendChild(svgNode("stop", { offset: "100%", "class": "ustop3" }));
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    svg.appendChild(svgNode("circle", { cx: 60, cy: 60, r: 48, "class": "utrack" }));
+    svg.appendChild(svgNode("circle", { cx: 60, cy: 60, r: 55.5, "class": "uticks", pathLength: 100 }));
+    var C = 2 * Math.PI * 48;
+    var off = C * (1 - left / 100);
+    var arc = svgNode("circle", { cx: 60, cy: 60, r: 48, "class": "uarc" });
+    arc.style.strokeDasharray = C + " " + C;
+    arc.style.strokeDashoffset = String(off);
+    arc.style.setProperty("--ucirc", String(C));
+    arc.style.setProperty("--uoff", String(off));
+    svg.appendChild(arc);
+
+    var c = el("div", "uc");
+    var v = el("span", "uval");
+    v.appendChild(document.createTextNode(left.toFixed(1)));
+    v.appendChild(el("small", null, "%"));
+    c.appendChild(v);
+    c.appendChild(el("span", "usub", (label || "额度") + "剩余"));
+    g.appendChild(svg);
+    g.appendChild(c);
+    return g;
+  }
+
+  function walletTile(raw) {
+    if (!raw.wallet || typeof raw.wallet.balanceUsd !== "number" || !isFinite(raw.wallet.balanceUsd)) return null;
+    var tile = el("div", "utile uwallet");
+    var k = el("div", "uk");
+    k.appendChild(uiIcon("wallet"));
+    k.appendChild(document.createTextNode("钱包余额"));
+    tile.appendChild(k);
+    tile.appendChild(el("strong", "uamount", money(raw.wallet.balanceUsd)));
+    return tile;
+  }
+
+  /** 主窗口：左环 + 右列（钱包 / 刷新倒计时）；所有数字仍来自原始窗口对象 */
+  function quotaHero(w, raw) {
+    var label = w.label || "额度";
+    var left = Math.max(0, Math.min(100, w.percent));
+    var low = left <= 15;
+    var hero = el("div", "uhero");
+    hero.appendChild(makeGauge(left, label, low));
+
+    var stack = el("div", "ustack");
+    var wallet = walletTile(raw);
+    if (wallet) stack.appendChild(wallet);
+
+    var rtile = el("div", "utile urefresh");
+    var rk = el("div", "uk");
+    rk.appendChild(uiIcon("clock"));
+    rk.appendChild(document.createTextNode("刷新倒计时"));
+    rtile.appendChild(rk);
+    var rt = el("div", "urt");
+    rtile.appendChild(rt);
+    var iso = w.resetAt;
+    if (iso) {
+      var t = Date.parse(iso);
+      if (isFinite(t)) {
+        paintHeroRemain(rt, iso);
+        live.push({ node: rt, iso: iso, hero: true });
+        var date = whenShortTime(iso);
+        if (date) rtile.appendChild(el("div", "udate", date));
+      } else {
+        rt.appendChild(el("span", "urtxt", String(iso)));
+      }
+    } else {
+      rt.appendChild(el("span", "urtxt", "—"));
+    }
+    stack.appendChild(rtile);
+    hero.appendChild(stack);
+    return hero;
+  }
+
+  /**
+   * 分段余量轨。每段同时计算自己的覆盖率：最后一格可以只亮一部分，所以像素长度仍然等于剩余比例。
+   * 扫光被裁在相同宽度的遮罩里，未点亮的轨道不会被误认为有额度。
+   */
+  function quotaFuel(w, left, low) {
+    var label = w.label || "额度";
+    var fuel = el("div", "ufuel" + (low ? " hot" : ""));
+    var head = el("div", "ufhead");
+    var fl = el("div", "uflabel");
+    fl.appendChild(el("span", null, label + "剩余"));
+    fl.appendChild(el("span", "us", low ? "偏低" : (left <= 35 ? "留意" : "充足")));
+    head.appendChild(fl);
+    if (typeof w.remainingUsd === "number" && isFinite(w.remainingUsd)) {
+      var funds = el("div", "ufunds");
+      funds.appendChild(el("b", null, money(w.remainingUsd)));
+      funds.appendChild(document.createTextNode(typeof w.limitUsd === "number" && isFinite(w.limitUsd) ? " / " + money(w.limitUsd) : " 可用"));
+      head.appendChild(funds);
+    }
+    fuel.appendChild(head);
+
+    var line = el("div", "utrackline");
+    var segs = el("div", "usegs");
+    segs.setAttribute("role", "progressbar");
+    segs.setAttribute("aria-label", label + "剩余额度");
+    segs.setAttribute("aria-valuemin", "0");
+    segs.setAttribute("aria-valuemax", "100");
+    segs.setAttribute("aria-valuenow", left.toFixed(1));
+    segs.setAttribute("aria-valuetext", pct(left));
+    var SEGMENTS = 28, step = 100 / SEGMENTS;
+    for (var i = 0; i < SEGMENTS; i++) {
+      var seg = el("span", "useg");
+      var part = el("i");
+      var f = (left - i * step) / step;
+      f = Math.max(0, Math.min(1, f));
+      if (f > 0) part.style.width = (f * 100).toFixed(2) + "%";
+      seg.appendChild(part);
+      segs.appendChild(seg);
+    }
+    line.appendChild(segs);
+    var mask = el("span", "usweepmask");
+    mask.style.width = left + "%";
+    mask.appendChild(el("i", "uglint"));
+    line.appendChild(mask);
+    var pin = el("span", "upin");
+    pin.style.left = "clamp(1px," + left + "%,calc(100% - 2px))";
+    line.appendChild(pin);
+    fuel.appendChild(line);
+
+    var scale = el("div", "uscale");
+    scale.setAttribute("aria-hidden", "true");
+    ["0", "25", "50", "75", "100"].forEach(function (x) { scale.appendChild(el("span", null, x)); });
+    fuel.appendChild(scale);
+    return fuel;
+  }
+
   function kv(k, v) {
     var row = el("div", "kv");
     row.appendChild(el("em", null, k));
@@ -226,6 +553,7 @@
       titleEl.appendChild(document.createTextNode("AI USAGE"));
       titleEl.appendChild(el("i", null, "今日用量"));
     }
+    box.setAttribute("aria-label", "AI USAGE 今日用量");
     var tot = raw.totals || {};
     var stale = false;
 
@@ -323,66 +651,76 @@
       titleEl.appendChild(document.createTextNode("OPEN DESIGN"));
       titleEl.appendChild(el("i", null, "额度"));
     }
+    box.setAttribute("aria-label", "OPEN DESIGN 额度");
     var stale = false;
-
     var p = raw.plan || {};
-    var g1 = el("div", "g");
-    var gh1 = el("div", "gh");
-    gh1.appendChild(el("b", null, (p.tier || "—").toUpperCase()));
-    var meta = [];
-    if (p.interval === "monthly") meta.push("月付");
-    else if (p.interval) meta.push(String(p.interval));
-    if (p.periodEnd) meta.push("至 " + whenShort(p.periodEnd));
-    gh1.appendChild(el("em", null, meta.join(" · ") || "—"));
-    g1.appendChild(gh1);
-    if (p.cancelAtPeriodEnd) g1.appendChild(el("div", "msg", "已取消续订，到期转按量"));
-    if (p.status && p.status !== "active") g1.appendChild(el("div", "msg rs", "订阅状态：" + p.status));
-    body.appendChild(g1);
-
     var cp = raw.codingPlan;
-    var g2 = el("div", "g");
-    // 组头省掉了：「CODING PLAN / 7 天额度」那一行是纯重复，而面板从 392 起、
-    // HUD 在 714，可用只有 322px —— 省掉这一行正好把高度压回去。
-    // 周期直接写进行的标签列。
     var wins = cp && Array.isArray(cp.windows)
-      ? cp.windows.filter(function (w) { return w && typeof w.percent === "number"; })
+      ? cp.windows.filter(function (w) { return w && typeof w.percent === "number" && isFinite(w.percent); })
       : [];
+    if (!wins.length && cp && typeof cp.percent === "number" && isFinite(cp.percent)) {
+      wins = [{ label: cp.label || "额度", percent: cp.percent, resetAt: cp.resetAt || cp.resetText }];
+    }
+    wins = wins.slice().sort(function (a, b) { return a.percent - b.percent; });
+
     if (wins.length) {
-      // 多个窗口（5 小时 / 7 天）各给一行：最紧的那个排最前，一眼看到会先卡住谁
-      wins.slice().sort(function (a, b) { return a.percent - b.percent; }).forEach(function (w) {
-        g2.appendChild(quotaRow(w.label || "窗口", w.percent, w.resetAt, w.remainingUsd, w.limitUsd));
-      });
-    } else if (cp && typeof cp.percent === "number") {
-      g2.appendChild(quotaRow(cp.label || "额度", cp.percent, cp.resetAt || cp.resetText, null, null));
+      // 最紧的窗口做主仪表；其他周期保留为紧凑行，不给同一件事画两个主仪表。
+      var w0 = wins[0];
+      var left = Math.max(0, Math.min(100, w0.percent));
+      var low = left <= 15;
+      body.appendChild(quotaHero(w0, raw));
+      body.appendChild(quotaFuel(w0, left, low));
+      if (wins.length > 1) {
+        var alts = el("div", "ualts");
+        for (var i = 1; i < wins.length; i++) {
+          var wa = wins[i];
+          alts.appendChild(quotaRow(wa.label || "窗口", wa.percent, wa.resetAt, wa.remainingUsd, wa.limitUsd));
+        }
+        body.appendChild(alts);
+      }
     } else {
-      g2.appendChild(el("div", "msg", "没有 Coding Plan 额度数据"));
+      // 只有钱包时仍把真实余额摆在主位，不画空环或空进度条。
+      var only = el("div", "ustack");
+      var wt = walletTile(raw);
+      if (wt) only.appendChild(wt);
+      body.appendChild(el("div", "msg", "没有 Coding Plan 额度数据"));
+      if (wt) body.appendChild(only);
       stale = true;
     }
+
+    // 套餐铭牌：tier / 计费周期 / 周期结束日仍在卡内，但不再抢占主视觉。
+    var bits = [];
+    if (p.tier) bits.push(String(p.tier).toUpperCase());
+    if (p.interval === "monthly") bits.push("月付");
+    else if (p.interval) bits.push(String(p.interval));
+    if (p.periodEnd) bits.push("至 " + whenShort(p.periodEnd));
+    if (bits.length) {
+      var pl = el("div", "uplan");
+      pl.appendChild(el("span", "upk", "PLAN"));
+      pl.appendChild(el("span", "upv", bits.join(" · ")));
+      body.appendChild(pl);
+    }
+
+    if (p.cancelAtPeriodEnd) body.appendChild(el("div", "msg rs ualert", "已取消续订，到期转按量"));
+    if (p.status && p.status !== "active") body.appendChild(el("div", "msg rs ualert", "订阅状态：" + p.status));
     if (cp && typeof cp.ageMin === "number" && cp.ageMin > 45) {
-      g2.appendChild(el("div", "msg rs",
-        "数据 " + (cp.ageMin >= 60 ? Math.round(cp.ageMin / 60) + " 小时" : cp.ageMin + " 分") + "前"));
+      body.appendChild(el("div", "msg rs ualert", "数据 " + (cp.ageMin >= 60 ? Math.round(cp.ageMin / 60) + " 小时" : cp.ageMin + " 分") + "前"));
       stale = true;
     }
-    body.appendChild(g2);
+    if (raw.note) body.appendChild(el("div", "msg rs ualert", String(raw.note)));
 
-    // 钱包余额：没有窗口数据时（只用 API Key）这是唯一能给出的真实数字
-    if (raw.wallet && typeof raw.wallet.balanceUsd === "number" && isFinite(raw.wallet.balanceUsd)) {
-      var gw = el("div", "g");
-      gw.appendChild(kv("钱包", money(raw.wallet.balanceUsd)));
-      if (p.periodEnd) gw.appendChild(kv("周期至", whenShort(p.periodEnd)));
-      body.appendChild(gw);
-    }
-    if (raw.note) body.appendChild(el("div", "msg rs", String(raw.note)));
-
+    // 页脚：在线点 + 最近一次刷新时刻；右侧保留账号名/耗时，不新造指标。
     foot.textContent = "";
-    var who = [];
-    if (raw.account && raw.account.name) who.push(String(raw.account.name));
-    if (p.tier) who.push(String(p.tier));
-    foot.appendChild(el("span", null, who.join(" · ") || "—"));
-    var line2 = [];
-    if (d && d.at) line2.push("更新 " + when(d.at));
-    if (d && d.ms) line2.push(d.ms + "ms");
-    foot.appendChild(el("span", null, line2.join(" · ")));
+    var sync = el("span", "usync");
+    var dot = el("i", "udot");
+    dot.setAttribute("aria-hidden", "true");
+    sync.appendChild(dot);
+    sync.appendChild(el("span", "utext", d && d.at ? "更新 " + when(d.at) : "等待更新"));
+    foot.appendChild(sync);
+    var side = [];
+    if (raw.account && raw.account.name) side.push(String(raw.account.name));
+    if (d && d.ms) side.push(d.ms + "ms");
+    if (side.length) foot.appendChild(el("span", "uplanfoot", side.join(" · ")));
 
     box.classList.toggle("stale", stale);
     tickAll();
@@ -444,11 +782,21 @@
     if (atEl) {
       // 这里只放到「时刻 · 新鲜度」：收窄到跟时间看板同宽后，三段一起放不下，
       // 查询耗时挪到页脚第二行（那里本来就有一行档案，拼在一起反而更顺）。
-      atEl.textContent = d.at ? when(d.at) + " · " + ago(d.at) : "—";
+      atEl.textContent = "";
+      if (d.at) {
+        atEl.appendChild(el("span", "utime", when(d.at)));
+        atEl.appendChild(document.createTextNode(" · "));
+        atEl.appendChild(el("span", "uago", ago(d.at)));
+      } else {
+        atEl.textContent = "—";
+      }
     }
     var old = d.at ? (Date.now() - Date.parse(d.at)) > STALE_MS : true;
     box.classList.toggle("stale", !!old);
-    live.forEach(function (n) { n.node.textContent = remainText(n.iso); });
+    live.forEach(function (n) {
+      if (n.hero) paintHeroRemain(n.node, n.iso);
+      else n.node.textContent = remainText(n.iso);
+    });
   }
 
   /* ---------------- 挂载 ---------------- */
@@ -490,22 +838,33 @@
 
     box = el("div", "ao-usage");
     box.id = "aoUsage";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "AI 用量");
 
+    var uw = el("div", "uw");
+    var inner = el("div", "uw-in");
     var uh = el("div", "uh");
+    var ulead = el("div", "ulead");
+    var sig = el("span", "usig");
+    sig.setAttribute("aria-hidden", "true");
+    ulead.appendChild(sig);
     var ut = el("span", "ut");
     titleEl = ut;
     ut.appendChild(document.createTextNode("AI USAGE"));
     ut.appendChild(el("i", null, "用量 · 套餐"));
+    ulead.appendChild(ut);
     atEl = el("span", "ua", "—");
-    uh.appendChild(ut);
+    uh.appendChild(ulead);
     uh.appendChild(atEl);
+    inner.appendChild(uh);
 
-    body = el("div");
+    body = el("div", "ubody");
     foot = el("div", "uf");
+    inner.appendChild(body);
+    inner.appendChild(foot);
 
-    box.appendChild(uh);
-    box.appendChild(body);
-    box.appendChild(foot);
+    uw.appendChild(inner);
+    box.appendChild(uw);
     stage.appendChild(box);
 
     place();

@@ -37,7 +37,7 @@ Get-ChildItem -LiteralPath (Join-Path $root 'skin') -Filter '*.js' -File |
 
 # Refuse to package a tree with missing runtime files or local secrets.
 foreach ($required in @('AgentOpsDesk.exe', 'AgentOpsDesk.Updater.exe',
-    'app\index.html', 'skin\sys-panel.js', 'skin\git-panel.js', 'skin\mail-panel.js',
+    'app\index.html', 'skin\00-hud-frame.js', 'skin\sys-panel.js', 'skin\git-panel.js', 'skin\mail-panel.js',
     'skin\usage-panel.js', 'skin\sysproc-panel.js', 'tools\wecom-watch.ps1')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $required) -PathType Leaf)) {
         throw "Package is missing $required"
