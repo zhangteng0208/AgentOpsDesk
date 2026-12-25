@@ -133,8 +133,14 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 
 - 隔离预览环境以真实宿主样式和皮肤加载 mock 额度数据，检查深色/亮色主题、主仪表与分段余量轨、钱包/倒计时、多周期、无数据与过期状态。1920×1080 主场景中，SYS、PROCESS、OPEN DESIGN、GIT、MAIL 与 NOTE 六个区域无根节点交叠。
 - 10:23:40 启动的正式实例加载修改后的真实数据，实屏像素核对 SYS 外轮廓右上边在切角处终止并由斜边连接，确认外框已保留到最终文档，而非停留在样式注入日志。
-- `node --check skin/usage-panel.js` 与 `node --check skin/00-hud-frame.js` 通过；Rust 测试、发布构建与资产校验结果在最终回填后记录于此。
+- `node --check` 遍历全部 11 个随包皮肤通过，`cargo fmt --check`、`cargo clippy --offline --workspace --all-targets -- -D warnings` 与 PowerShell 语法解析通过；`git diff --check` 无空白问题。
+- 发布脚本实跑 `cargo test --workspace`：`desk-app` 9 passed / 1 ignored，`desk-bridge` 73 passed，`desk-core` 6 passed，其余目标无失败用例；`cargo build --release --locked` 生成 v1.1.13 宿主与更新器。
 
-### v1.1.13 正式实例与发布物
+### v1.1.13 验收实例与发布物
 
-发布与资产校验结果在最终回填后记录于此。
+- 源码提交 `cc42c31e23c7b656b39dafc9ff31c5b0c39dda8d`（`feat: add HUD telemetry frame and redesign usage card`），标签 `v1.1.13`；`origin/main` 与标签均指向该提交。发布说明见 `release-notes/v1.1.13.md`。
+- `_dist\v1.1.13\AgentOpsDesk-win-x64.zip`：4,116,230 字节，SHA-256 `20e7fdfceb6b7f64a99ac67ae3e0519ec45486c8f33774845fe2807aca098dfc`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 17 个文件：两 Rust EXE、页面、11 个皮肤和 3 个企微辅助脚本；15 个页面/皮肤/脚本逐文件与工作树哈希一致，未包含日志、本机配置、会话或备份。
+- [GitHub Release v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-25T02:32:59Z`；ZIP 与 `.sha256` 两个资产均为 `uploaded`，重新下载 ZIP 的 SHA-256 与上述摘要一致，包内新 HUD 皮肤与遥测卡标记可读。
+- 包内 `AgentOpsDesk.exe`：8,929,792 字节，SHA-256 `9fd841cd79dc4b371db44b93ce3c9b9c78a0cfc30cd4b73e5ebc1171b919704f`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `ad20f9e8cdebe4b003e74d27e1eb4782af365980fcb51705f9e128f2062d5a53`。
+- staged payload 以 `--smoke --root ... --config _dist\verify-v1.1.13\smoke-config.json --port 19033` 隔离运行：退出码 0，进程墙钟约 7.31 秒；日志确认自动识别自身根目录、11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19033 端口已释放，10:23:40 启动的验收实例 PID 11024 仍监听 8778。
+- 原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.13`、`latestVersion=1.1.13`、`available=false`、`error=null`、`assetSize=4116230`，下载与校验地址均指向 v1.1.13 正式资产。本次交付范围为提交、推送与 GitHub Release；本机已安装部署目录未切换，验收实例继续运行。
