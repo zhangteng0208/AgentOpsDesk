@@ -1,6 +1,6 @@
 # AgentOps Desk Rust 迁移：交付记录
 
-> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.16`；v1.1.16 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.16)，此前 [v1.1.15](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.15)、[v1.1.14](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)、[v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13) 与 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 的交付证据保留在下方。
+> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.17`；v1.1.17 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.17)，此前 [v1.1.16](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.16)、[v1.1.15](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.15)、[v1.1.14](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)、[v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13) 与 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 的交付证据保留在下方。
 > 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，v1.1.13 见第 7 节，v1.1.14 见第 8 节，v1.1.15 见第 9 节，最新增量见第 10 节。
 
 ## 1. 迁移后的实际架构
@@ -210,3 +210,27 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 - 重新下载的 ZIP 解压至 `_dist\verify-v1.1.16\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.16\smoke-config.json --port 19036` 隔离启动：退出码 0，墙钟约 3.76 秒；日志确认自身根目录、11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19036 端口已释放。
 - 原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.16`、`latestVersion=1.1.16`、`available=false`、`error=null`、`assetSize=4123912`，下载与校验地址均指向 v1.1.16 正式资产。
 - 本机 `D:\AgentOpsDesk\AgentOpsDesk.exe` 与 `AgentOpsDesk.Updater.exe` 已切换为发布包内对应文件并回读哈希；旧宿主备份在 `%TEMP%\AgentOpsDesk-v1.1.15-exe-rollback.exe`。宿主 `15:34:57` 启动为 PID `15504`，监听 `127.0.0.1:8778`、页面 HTTP 200（109,914 字节），进程响应正常。
+
+## 11. v1.1.17：单色环形进程遥测与 Git 未提交提示
+
+### 界面增量
+
+- `skin/sysproc-panel.js` 将进程榜的 CPU 横条全部替换为环形遥测：每枚小环以真实 CPU 占比绘制白色主弧与银灰余量轨，序号位于环心，榜首带绕轨菱形卫星与追踪发丝。页脚占用条同步改为圆形仪表，随宿主每次采样更新；保留 9 个进程、原始 CPU/内存读数、380×258 尺寸及空态/错误态，颜色限定主题中的中性色变量。
+- 动效保持克制：采样时弧段展开，行间有低对比扫描线，页脚与表头有短促追踪线；`prefers-reduced-motion` 下停用全部 CSS 动画与 rAF，直接显示终值。深色、浅色、空态、错误态与减少动态模式均有隔离预览。
+- 工作区原有的 Git 未提交改动作为独立功能提交保留：`skin/git-panel.js` 在 GIT PULSE 仓库榜为存在未提交改动的仓库显示 `rN` 徽标，`rust/crates/desk-app/src/git.rs` 通过 `git status --porcelain=v1 --untracked-files=all` 统计已暂存、未暂存、重命名与未跟踪文件，并保留失败降级。
+
+### 验证记录
+
+- `node --check skin/sysproc-panel.js`、`node --check skin/git-panel.js`、`git diff --check`、`cargo fmt --all -- --check` 全部通过；`cargo clippy --offline --workspace --all-targets -- -D warnings` 通过。
+- `cargo test --offline --workspace --quiet` 通过：`desk-app` 11 passed / 1 ignored（含新增 Git 工作树计数测试）、`desk-bridge` 73 passed、`desk-core` 6 passed；共 90 passed、0 failed、1 ignored。
+- 隔离无头预览确认深/浅、空态、错误态与减少动态模式的几何与可读性；减少动态时无运行中的动画。实际桌面 WebView 临时经只读 CDP 复核：进程榜 380×258、9 行完整、无文本溢出或裁切；两次真实采样的 TOP1 弧值从 99.5 变为 70.4、页脚弧偏移从 61.83 变为 76.38，表头与榜首仪表均为真实数据。该诊断实例已停用，正式实例以普通参数重新启动。
+
+### v1.1.17 发布物与验收
+
+- Git Pulse 未提交提示先提交为 `076998deb8d0851ef4c9ce47db0e1069b7710db4`（`feat: show uncommitted files in Git Pulse`）；版本提交 `7e377c3982e2e1f66d5e7a61a22055dd7171f0b8`（`feat: ship orbital process gauges in v1.1.17`）包含环形仪表、声明式动画、变更日志、发布说明、版本号提升与发布依赖更新。两次提交均已推送至 `origin/main`；本地及远端标签 `v1.1.17` 解引用至版本提交。发布说明见 `release-notes/v1.1.17.md`。
+- `_dist\v1.1.17\AgentOpsDesk-win-x64.zip`：4,124,386 字节，SHA-256 `1bc65dfd5fd63d0b909f711abdce06d50ac6affd40f26c815513ff6a20f3ae84`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 17 个文件：两 Rust EXE、页面、11 个皮肤和 3 个企微辅助脚本；15 个页面/皮肤/脚本逐文件与工作树哈希一致，未包含日志、本机配置、会话或备份。
+- [GitHub Release v1.1.17](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.17) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-25T08:40:47Z`；ZIP 与 `.sha256` 两个资产均为 `uploaded`。发布说明正文包含环形进程遥测与 Git 未提交提示两节。
+- 包内 `AgentOpsDesk.exe`：8,936,960 字节，SHA-256 `62688832b632dd8977daaab50da2fd4404e95ba4300b22f46c715205c9f05d19`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `0a12e9bcfd72002ef63b1d6f592b20c66d6745adf4cb9699f310135587e8fff5`。
+- 重新下载的 ZIP 解压至 `_dist\verify-v1.1.17\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.17\smoke-config.json --port 19038` 隔离启动：退出码 0，墙钟 8.75 秒；日志确认 11 个皮肤注入（含 `sysproc-panel.js` 25,043 字节、`git-panel.js` 59,153 字节）、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过，宿主退出 code=0。19038 端口已释放，未改正式配置。
+- 重建原生更新器 `cargo run --offline -p desk-updater --example check` 回读：`currentVersion=1.1.17`、`latestVersion=1.1.17`、`available=false`、`error=null`、`assetSize=4124386`，下载与校验地址均指向 v1.1.17 正式资产，release notes 与本版一致。
+- 本次交付范围为提交、推送与 GitHub Release；发布脚本未切换本机安装的二进制。正式实例 PID `19032` 以无调试参数运行并保持监听 `127.0.0.1:8778`；工作区皮肤已由该实例载入，安装根目录 EXE 保持原版本。文档与版本元数据提交后工作区干净。
