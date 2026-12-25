@@ -13,38 +13,42 @@
   var WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
   var WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];   // 周一开头（中文习惯），周日排最后
 
-  var CSS = [
-    // 直接作为 .ao-clock 的第三列：跨外层两行，与左侧 CLOCK 抬头顶端对齐。
-    ".ao-clock .ao-cal{grid-column:3;grid-row:1 / span 2;box-sizing:border-box;",
-    "display:grid;gap:5px;align-self:stretch;min-width:0;min-height:0;",
-    "padding:0 0 0 12px;border-left:1px solid var(--hair);",
-    "color:var(--ink2);font-family:var(--cjk);pointer-events:none}",
-    // 抬头：左边 CALENDAR · 日历，右边年月
-    ".ao-clock .ao-cal .klh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;",
-    "border-bottom:1px solid var(--hair);padding-bottom:6px;min-width:0}",
-    ".ao-clock .ao-cal .klh b{font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap}",
-    ".ao-clock .ao-cal .klh b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);",
-    "letter-spacing:.06em;margin-left:6px}",
-    ".ao-clock .ao-cal .klh em{font-style:normal;font-size:8.5px;color:var(--mute);",
-    "font-variant-numeric:tabular-nums;white-space:nowrap}",
-    // 星期表头
-    ".ao-clock .ao-cal .klw{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;",
-    "font-size:8px;line-height:11px;color:var(--mute);text-align:center;",
-    "font-family:var(--cjk);letter-spacing:.04em}",
-    // 日期格：等宽数字；五周或六周月份由外层网格自动承接高度。
-    ".ao-clock .ao-cal .klg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}",
-    ".ao-clock .ao-cal .d{display:flex;align-items:center;justify-content:center;height:14px;",
-    "font-size:9px;line-height:1;color:var(--ink2);font-variant-numeric:tabular-nums}",
-    ".ao-clock .ao-cal .d.out{color:var(--mute);opacity:.4}",
-    ".ao-clock .ao-cal .d.wk{color:var(--mute)}",
-    ".ao-clock .ao-cal .d.td{color:var(--bg);font-weight:800;background:var(--accent)}",
-    // 页脚：本月天数 + 本周序号与星期几
-    ".ao-clock .ao-cal .klf{display:flex;justify-content:space-between;align-items:baseline;gap:8px;",
-    "font-size:8.5px;color:var(--mute);font-family:var(--cjk);white-space:nowrap;",
-    "border-top:1px solid var(--hair);padding-top:5px}",
-    ".ao-clock .ao-cal .klf b{font-weight:500;color:var(--ink2);font-family:var(--font);",
-    "font-variant-numeric:tabular-nums}"
-  ].join("");
+  var CSS = `
+/* CALENDAR 月历 · 时间卡片右侧遥测子模块 */
+.ao-clock .ao-cal{grid-column:3;grid-row:1 / span 2;box-sizing:border-box;position:relative;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:3px;align-self:stretch;min-width:0;min-height:0;
+  padding:0 0 0 11px;border-left:1px solid color-mix(in srgb,var(--accent) 32%,var(--hair));color:var(--ink2);font-family:var(--cjk);pointer-events:none}
+.ao-clock .ao-cal .klh{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;padding-bottom:4px;white-space:nowrap;
+  border-bottom:1px solid color-mix(in srgb,var(--hair) 86%,var(--accent));box-shadow:0 1px 0 color-mix(in srgb,var(--hair2) 82%,transparent)}
+.ao-clock .ao-cal .klh b{display:inline-flex;align-items:center;flex:none;font-size:9.5px;font-weight:800;letter-spacing:.15em;color:var(--ink2);white-space:nowrap}
+.ao-clock .ao-cal .klh b::before{content:'';display:inline-block;box-sizing:border-box;width:6px;height:6px;margin-right:6px;border:1px solid color-mix(in srgb,var(--accent) 72%,transparent);border-radius:1px;transform:rotate(45deg);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 26%,transparent),transparent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 42%,transparent)}
+.ao-clock .ao-cal .klh b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);letter-spacing:.06em;margin-left:5px}
+.ao-clock .ao-cal .klh em{flex:none;font-style:normal;font-family:var(--font);font-size:9px;font-weight:600;line-height:1.3;color:var(--accent);letter-spacing:-.01em;padding:1px 5px;
+  border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);background:color-mix(in srgb,var(--accent) 6%,transparent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ao-clock .ao-cal .klw{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:1px 0;font-size:8.5px;line-height:13px;color:color-mix(in srgb,var(--ink2) 70%,var(--mute));text-align:center;font-family:var(--cjk);letter-spacing:.02em;
+  background:color-mix(in srgb,var(--accent) 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hair) 52%,transparent)}
+.ao-clock .ao-cal .klw span:nth-child(n+6){color:color-mix(in srgb,var(--accent) 72%,var(--mute));opacity:1!important}
+.ao-clock .ao-cal .klg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;min-height:0;height:100%}
+.ao-clock .ao-cal .d{position:relative;display:flex;align-items:center;justify-content:center;height:auto;min-height:0;font-family:var(--font);font-size:10px;line-height:1;font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums;border:1px solid transparent}
+.ao-clock .ao-cal .d.out{color:var(--mute);opacity:.28;font-weight:400}
+.ao-clock .ao-cal .d.wk{color:color-mix(in srgb,var(--accent) 58%,var(--mute))}
+.ao-clock .ao-cal .d.past:not(.td){color:color-mix(in srgb,var(--ink2) 70%,var(--mute))}
+.ao-clock .ao-cal .d.cw:not(.td){background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--ink);box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--accent) 22%,transparent)}
+.ao-clock .ao-cal .d.td{z-index:1;color:var(--chip-fg);font-weight:800;letter-spacing:-.03em;text-shadow:none;border-color:transparent;
+  background:linear-gradient(135deg,var(--c-hi) 0%,var(--accent) 34%,var(--ink2) 100%);
+  clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px);
+  animation:cxToday 3.6s ease-in-out infinite}
+.ao-clock .ao-cal .klf{position:relative;display:flex;justify-content:space-between;align-items:center;gap:6px;padding-top:4px;padding-bottom:5px;font-size:9px;color:color-mix(in srgb,var(--ink2) 70%,var(--mute));font-family:var(--cjk);white-space:nowrap;
+  border-top:1px solid color-mix(in srgb,var(--hair) 86%,var(--accent))}
+.ao-clock .ao-cal .klf::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;opacity:.88;
+  background:linear-gradient(90deg,var(--accent) 0 var(--cx-mp,0%),color-mix(in srgb,var(--hair) 78%,transparent) var(--cx-mp,0%) 100%)}
+.ao-clock .ao-cal .klf b{font-weight:600;color:var(--accent);font-family:var(--cjk);font-variant-numeric:tabular-nums}
+@keyframes cxToday{0%,100%{filter:drop-shadow(0 0 2px var(--accent))}50%{filter:drop-shadow(0 0 6px var(--accent))}}
+:root[data-theme='light'] .ao-clock .ao-cal .klw,
+:root[data-theme='light'] .ao-clock .ao-cal .klf{color:var(--ink2)}
+:root[data-theme='light'] .ao-clock .ao-cal .d.td{animation:none!important;filter:none!important}
+@media (prefers-reduced-motion:reduce){.ao-clock .ao-cal .d.td{animation:none!important;filter:none!important}}
+`;
 
   var box = null, ym = null, grid = null, footL = null, footR = null;
   var lastKey = "";                    // 日期签名，跨天才重绘
@@ -89,6 +93,7 @@
     var daysInMonth = new Date(y, m + 1, 0).getDate();
     var prevDays = new Date(y, m, 0).getDate();
     var cells = Math.ceil((firstDow + daysInMonth) / 7) * 7;   // 5 行或 6 行，按需
+    var todayRow = Math.floor((firstDow + now.getDate() - 1) / 7);
 
     grid.textContent = "";
     var frag = document.createDocumentFragment();
@@ -107,7 +112,11 @@
 
       var cls = "d";
       if (out) cls += " out";
-      else if (dow >= 5) cls += " wk";          // 周六日
+      else {
+        if (dow >= 5) cls += " wk";             // 周六日
+        if (dayNum < now.getDate()) cls += " past";
+        if (Math.floor(i / 7) === todayRow) cls += " cw";   // 今天所在的整周
+      }
       var cell = el("div", cls, String(dayNum));
 
       if (!out && dayNum === now.getDate()) {
@@ -121,6 +130,7 @@
     // 页脚：本月总天数 + 本周序号与星期几
     footL.textContent = "本月 " + daysInMonth + " 天";
     footR.textContent = "第 " + weekOfMonth(now) + " 周 · " + WEEK_CN[now.getDay()];
+    box.style.setProperty("--cx-mp", ((now.getDate() - 1) / daysInMonth * 100).toFixed(1) + "%");
     return true;
   }
 

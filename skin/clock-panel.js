@@ -22,132 +22,193 @@
   /* 与左侧用量面板同一套观感：面板底 + 左侧强调边 + 刻度条。
    * 总宽不变（542），把更多横向空间让给天气；左列缩到 152px 后重排，
    * 日期旁保留年内天数，页脚保留已过比例和今日剩余。 */
-  var CSS = [
-    ".ao-clock{position:absolute;z-index:2;box-sizing:border-box;opacity:0;",
-    "display:grid;grid-template-columns:152px minmax(0,1fr) var(--ao-cal-w,232px);row-gap:6px;column-gap:12px;",
-    "padding:9px 12px 8px;pointer-events:none;",
-    "background:color-mix(in srgb,var(--panel) 86%,transparent);",
-    "border:1px solid var(--hair);border-left:2px solid var(--accent);",
-    "text-shadow:0 0 2px var(--bg),0 0 6px var(--bg),0 0 12px var(--bg);",
-    "transition:opacity .5s ease}",
-    ".ao-clock .ch{grid-column:1/3;grid-row:1}",
-    ".ao-clock .cl{grid-column:1;grid-row:2;display:grid;gap:6px;min-width:0;align-content:center}",
-    ".ao-clock .ch{display:flex;justify-content:space-between;align-items:baseline;align-self:start;gap:10px;",
-    "border-bottom:1px solid var(--hair);padding-bottom:6px}",
-    ".ao-clock .ch b{font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap}",
-    ".ao-clock .ch b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);",
-    "letter-spacing:.06em;margin-left:6px}",
-    ".ao-clock .ch em{font-style:normal;font-size:8.5px;color:var(--mute);",
-    "font-variant-numeric:tabular-nums;white-space:nowrap}",
-    // 大字时间：主时间 33px，秒降一级但仍用强调色；两段加起来收在左列内。
-    ".ao-clock .tm{font-size:33px;font-weight:800;line-height:1;letter-spacing:0;",
-    "color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}",
-    ".ao-clock .tm i{font-style:normal;font-size:26px;color:var(--accent);letter-spacing:-.02em}",
-    ".ao-clock .dt{display:flex;align-items:baseline;gap:6px;font-size:9.5px;color:var(--ink2);",
-    "letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}",
-    ".ao-clock .dt i{font-style:normal;font-family:var(--cjk);color:var(--mute);letter-spacing:.06em}",
-    ".ao-clock .dt .dy{margin-left:auto;font-family:var(--cjk);font-size:8px;color:var(--mute);letter-spacing:.01em}",
-    // 条子与用量面板同款：轨道里有 25/50/75% 三根极淡刻度，填充不透明、无动画
-    ".ao-clock .bar{position:relative;height:7px;border:1px solid var(--hair);overflow:hidden;background:",
-    "linear-gradient(var(--hair) 0 0) 25% 0/1px 100% no-repeat,",
-    "linear-gradient(var(--hair) 0 0) 50% 0/1px 100% no-repeat,",
-    "linear-gradient(var(--hair) 0 0) 75% 0/1px 100% no-repeat,var(--band)}",
-    ".ao-clock .bar span{position:absolute;left:0;top:0;bottom:0;min-width:2px;",
-    "background:linear-gradient(90deg,var(--ink2),var(--accent))}",
-    ".ao-clock .bar::after{content:\"\";position:absolute;inset:0;opacity:.45;",
-    "background:repeating-linear-gradient(to right,transparent 0 3px,var(--bg) 3px 4px)}",
-    ".ao-clock .cf{display:flex;justify-content:space-between;align-items:baseline;gap:6px;",
-    "font-size:8.5px;color:var(--mute);font-family:var(--cjk);white-space:nowrap}",
-    ".ao-clock .cf b{font-weight:500;color:var(--ink2);font-family:var(--font);font-variant-numeric:tabular-nums}",
-    // 天气：占满剩余宽度；竖线与下方窄列同色，但不必再和它共线（见 README）。
-    ".ao-clock .wx{grid-column:2;grid-row:2;box-sizing:border-box;display:grid;gap:4px;align-content:center;min-width:0;",
-    "padding:1px 0 0 14px;border-left:1px solid var(--hair);color:var(--ink2);font-family:var(--cjk)}",
-    ".ao-clock .wxt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0;",
-    "font-size:9px;line-height:1.15;white-space:nowrap}",
-    ".ao-clock .wxloc{font-weight:600;color:var(--ink2);letter-spacing:.05em;overflow:hidden;",
-    "text-overflow:ellipsis;min-width:0}",
-    ".ao-clock .wxmeta{display:flex;align-items:baseline;gap:8px;flex:none;color:var(--mute);font-size:8.5px}",
-    ".ao-clock .wxrange{font-family:var(--cjk);letter-spacing:.02em}",
-    ".ao-clock .wxrange b,.ao-clock .wxrange .lo{font-family:var(--font);font-weight:500;",
-    "font-variant-numeric:tabular-nums;letter-spacing:0}",
-    ".ao-clock .wxrange b{color:var(--ink2)}",
-    ".ao-clock .wxrange .lo{color:var(--ink2);opacity:.72}",
-    ".ao-clock .wxrange .sep{opacity:.45;margin:0 2px}",
-    ".ao-clock .wxage{font-size:8px;color:var(--mute);letter-spacing:.015em;font-variant-numeric:tabular-nums}",
-    ".ao-clock .wxmeta .wxflag{color:var(--mute);letter-spacing:.04em}",
-    // 实况主体：单色线描 SVG（强调色）+ 大温度 + 天气/体感；右侧是五日预报。
-    ".ao-clock .wxmain{display:flex;align-items:center;gap:8px;min-width:0;min-height:45px}",
-    ".ao-clock .wxnow{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:calc(100% - 174px);overflow:hidden;white-space:nowrap}",
-    ".ao-clock .wxsym{display:grid;place-items:center;flex:none;width:34px;height:34px;color:var(--accent)}",
-    ".ao-clock .wxsym svg{display:block;overflow:visible}",
-    ".ao-clock .wxtemp{display:flex;align-items:flex-start;font-family:var(--font);font-size:38px;",
-    "font-weight:800;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.06em}",
-    ".ao-clock .wxtemp u{text-decoration:none;font-size:13px;font-weight:600;line-height:1;color:var(--ink2);",
-    "margin-left:2px;margin-top:3px;letter-spacing:0}",
-    ".ao-clock .wxdesc{display:grid;gap:2px;align-content:center;min-width:0;overflow:hidden;line-height:1.12}",
-    ".ao-clock .wxdesc strong{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:600;color:var(--ink2);letter-spacing:.04em;white-space:nowrap}",
-    ".ao-clock .wxdesc small{font-size:9px;color:var(--mute);letter-spacing:.015em;white-space:nowrap;",
-    "font-variant-numeric:tabular-nums}",
-    ".ao-clock .wxdesc small b{font-family:var(--font);font-weight:500;color:var(--ink2)}",
-    ".ao-clock .wxdays{box-sizing:border-box;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;flex:1 1 166px;min-width:166px;",
-    "align-items:center;padding-left:8px;border-left:1px solid color-mix(in srgb,var(--hair) 72%,transparent)}",
-    ".ao-clock .wd{display:grid;justify-items:center;gap:2px;min-width:0}",
-    ".ao-clock .wdd{font-size:8.5px;line-height:1.05;color:var(--mute);letter-spacing:.03em;white-space:nowrap}",
-    ".ao-clock .wdi{display:grid;place-items:center;height:17px;color:var(--ink2)}",
-    ".ao-clock .wxsym.wdi{width:34px;height:34px}",
-    ".ao-clock .wdt{display:grid;gap:1px;font-family:var(--font);font-size:8.5px;line-height:1.08;",
-    "font-variant-numeric:tabular-nums;letter-spacing:-.015em;white-space:nowrap}",
-    ".ao-clock .wdt div{display:flex;align-items:baseline;justify-content:center;gap:2px}",
-    ".ao-clock .wdt i{font-style:normal;font-family:var(--cjk);font-size:7.5px;line-height:1.2;color:var(--mute);letter-spacing:0}",
-    ".ao-clock .wh b{font-weight:700;color:var(--ink2)}",
-    ".ao-clock .wl span{font-weight:500;color:var(--mute)}",
-    // 底栏不是把旧两行压成一行：体感已归到当前天气旁，这里只放实况细项。
-    ".ao-clock .wxf{display:flex;justify-content:space-between;align-items:baseline;gap:5px;min-width:0;",
-    "border-top:1px solid color-mix(in srgb,var(--hair) 68%,transparent);padding-top:4px;",
-    "font-size:8.5px;line-height:1.1;color:var(--mute);white-space:nowrap;overflow:hidden}",
-    ".ao-clock .wfitem{display:inline-flex;align-items:baseline;gap:3px;flex:none}",
-    ".ao-clock .wfitem b{font-family:var(--font);font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums}",
-    ".ao-clock .wfitem small{font-family:var(--font);font-size:7.5px;font-weight:500;color:var(--mute);margin-left:1px}",
-    // 没选城市 / 首次获取 / 获取失败：沿用同一格局，不闪空块也不沿用旧值。
-    ".ao-clock .wx.quiet .wxt{color:var(--mute)}",
-    ".ao-clock .wx.quiet .wxloc{color:var(--mute)}",
-    ".ao-clock .wx.quiet .wxsym{color:var(--mute);opacity:.72}",
-    ".ao-clock .wxmsg{display:grid;gap:3px;min-width:0;line-height:1.2}",
-    ".ao-clock .wxmsg strong{font-size:12px;font-weight:600;color:var(--ink2);letter-spacing:.04em;white-space:nowrap}",
-    ".ao-clock .wxmsg small{font-size:9px;color:var(--mute);letter-spacing:.015em;line-height:1.35;",
-    "overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}",
-    ".ao-clock.ready{opacity:1}",
-    // 宽屏底栏：[任务流][粒子求解]  CLOCK  [执行代码][智能体调度]。
-    // 中列宽度与实测的 CLOCK 宽度相同，四张面板各占两侧一列；竖向由底栏统一排版。
-    "@media (min-width:1760px){",
-    ".panels>.panel{grid-row:1}",
-    ".panels>.panel:nth-of-type(1){grid-column:1}",
-    ".panels>.panel:nth-of-type(2){grid-column:2}",
-    ".panels>.panel:nth-of-type(3){grid-column:4}",
-    ".panels>.panel:nth-of-type(4){grid-column:5}",
-    ".panels>.ao-clock{position:relative;inset:auto;grid-column:3;grid-row:1;align-self:center;justify-self:center;z-index:1;max-width:100%}",
-    // 入列后与两侧面板同高，页眉、内边距也沿用同一基准；去掉强调色左边线，只保留统一细边框。
-    // 主行占满余下高度，再用略舒展的字号和行距把时间、天气铺开，避免多余高度全堆在页眉下面。
-    ".panels>.ao-clock.docked{height:184px;border-left:1px solid var(--hair);padding-top:9px;padding-bottom:8px;grid-template-rows:auto minmax(0,1fr)}",
-    ".panels>.ao-clock.docked .cl{row-gap:12px}",
-    ".panels>.ao-clock.docked .tm{font-size:35px;line-height:1.16}",
-    ".panels>.ao-clock.docked .bar{height:9px}",
-    ".panels>.ao-clock.docked .wx{row-gap:11px}",
-    ".panels>.ao-clock.docked .wxmain{min-height:64px}",
-    ".panels>.ao-clock.docked .wxtemp{font-size:39px}",
-    ".panels>.ao-clock.docked .wxf{padding-top:6px}",
-    // 底栏较窄时保住完整标题：求解器旁的状态另起一行靠右；
-    // 六只以内智能体改单列，进度和 running/idle 状态不被两列挤掉。
-    ".panels.ao-compact>.panel:nth-of-type(2) .ph{flex-wrap:wrap;row-gap:0}",
-    ".panels.ao-compact>.panel:nth-of-type(2) .ph h2{overflow:visible;flex:0 0 auto}",
-    ".panels.ao-compact>.panel:nth-of-type(2) .ph span{margin-left:auto}",
-    ".panels.ao-compact>.panel:nth-of-type(4) .agents:not(:has(>li:nth-child(n+7))){grid-template-columns:minmax(0,1fr);grid-template-rows:none!important;grid-auto-flow:row;grid-auto-rows:minmax(0,1fr);row-gap:4px}",
-    "}",
-    "@media (max-width:1150px){.ao-clock{display:none}}"
-  ].join("");
+  var CSS = `
+/* CHRONOS · 本地时间中枢 */
+.ao-clock{position:absolute;z-index:2;box-sizing:border-box;opacity:0;isolation:isolate;
+  display:grid;grid-template-columns:168px minmax(0,1fr) var(--ao-cal-w,232px);grid-template-rows:auto minmax(0,1fr);
+  row-gap:7px;column-gap:10px;padding:9px 12px 10px 13px;pointer-events:none;border:0;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 78%,var(--hair)) 0%,var(--hair) 22%,color-mix(in srgb,var(--accent) 32%,var(--hair)) 50%,var(--hair) 76%,color-mix(in srgb,var(--accent) 66%,var(--hair)) 100%);
+  clip-path:polygon(0 0,calc(100% - 15px) 0,100% 15px,100% 100%,15px 100%,0 calc(100% - 15px));
+  filter:drop-shadow(0 12px 20px rgba(0,0,0,.46)) drop-shadow(0 0 14px color-mix(in srgb,var(--accent) 12%,transparent));
+  text-shadow:0 0 2px var(--bg),0 0 8px var(--bg);transition:opacity .5s ease}
+.ao-clock::before{content:'';position:absolute;z-index:-1;inset:1px;pointer-events:none;
+  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));
+  background:radial-gradient(54% 120% at 0% 0%,color-mix(in srgb,var(--accent) 12%,transparent) 0%,transparent 64%),
+    radial-gradient(48% 130% at 100% 100%,color-mix(in srgb,var(--v-build,#7fb2ff) 8%,transparent) 0%,transparent 64%),
+    linear-gradient(138deg,color-mix(in srgb,var(--panel) 97%,transparent) 0%,color-mix(in srgb,var(--band) 92%,var(--panel)) 54%,color-mix(in srgb,var(--panel) 94%,transparent) 100%)}
+.ao-clock::after{content:'';position:absolute;z-index:-1;inset:1px;pointer-events:none;opacity:.72;
+  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));
+  background-image:linear-gradient(color-mix(in srgb,var(--accent) 9%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in srgb,var(--accent) 8%,transparent) 1px,transparent 1px);background-size:14px 14px;
+  -webkit-mask-image:radial-gradient(74% 112% at 100% 0%,#000 0%,transparent 70%);mask-image:radial-gradient(74% 112% at 100% 0%,#000 0%,transparent 70%)}
+
+/* 顶部统一遥测条 */
+.ao-clock .ch{grid-column:1/3;grid-row:1;position:relative;z-index:2;display:flex;align-items:center;gap:7px;min-width:0;align-self:start;
+  padding-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--hair) 86%,var(--accent));
+  box-shadow:0 1px 0 color-mix(in srgb,var(--hair2) 82%,transparent)}
+.ao-clock .ch b{flex:none;display:inline-flex;align-items:center;font-size:9.5px;font-weight:800;letter-spacing:.14em;color:var(--ink2);white-space:nowrap}
+.ao-clock .ch b::before{content:'';display:inline-block;box-sizing:border-box;width:6px;height:6px;margin-right:6px;border:1px solid color-mix(in srgb,var(--accent) 72%,transparent);border-radius:1px;transform:rotate(45deg);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 26%,transparent),transparent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 42%,transparent)}
+.ao-clock .ch b i{font-style:normal;font-family:var(--cjk);font-weight:500;color:var(--mute);letter-spacing:.06em;margin-left:6px}
+.ao-clock .ch .cx-rail{flex:1 1 30px;height:6px;min-width:12px;opacity:.72;
+  background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--accent) 46%,transparent) 0 1px,transparent 1px 6px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+.ao-clock .ch .cx-year{flex:none;font:700 8.5px/1 var(--font);letter-spacing:.08em;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ao-clock .ch .cx-live{flex:none;display:inline-flex;align-items:center;gap:3px;padding:1px 4px;border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);
+  background:color-mix(in srgb,var(--accent) 7%,transparent);font:700 7.5px/1.3 var(--font);letter-spacing:.11em;color:var(--accent)}
+.ao-clock .ch .cx-live::before{content:'';width:3px;height:3px;border-radius:50%;background:var(--accent);box-shadow:0 0 5px color-mix(in srgb,var(--accent) 85%,transparent);animation:cxBeat 2.4s ease-in-out infinite}
+.ao-clock .ch em{flex:none;font-style:normal;font:500 8px/1 var(--font);color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.02em}
+
+/* 左列：时间仪表 */
+.ao-clock .cl{grid-column:1;grid-row:2;position:relative;isolation:isolate;display:grid;gap:8px;min-width:0;align-content:center;
+  padding:3px 4px 3px 8px;border-left:1px solid color-mix(in srgb,var(--accent) 38%,var(--hair));
+  background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 7%,transparent) 0%,color-mix(in srgb,var(--accent) 2%,transparent) 55%,transparent 100%)}
+.ao-clock .cl::before{content:'';position:absolute;z-index:0;right:-8px;top:50%;width:90px;height:90px;margin-top:-45px;border-radius:50%;pointer-events:none;opacity:.42;
+  background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--accent) 46%,transparent) 0deg 1deg,transparent 1deg 12deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 0 61%,#000 62% 69%,transparent 70%);mask-image:radial-gradient(circle,transparent 0 61%,#000 62% 69%,transparent 70%);
+  animation:cxDial 36s linear infinite}
+.ao-clock .cl>*{position:relative;z-index:1}
+.ao-clock .tm{display:flex;align-items:baseline;font-size:37px;font-weight:800;line-height:.95;letter-spacing:-.055em;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;
+  text-shadow:0 0 14px color-mix(in srgb,var(--accent) 34%,transparent)}
+.ao-clock .tm i{font-style:normal;font-size:21px;font-weight:700;line-height:1;color:var(--accent);letter-spacing:-.03em;margin-left:3px;text-shadow:0 0 10px color-mix(in srgb,var(--accent) 48%,transparent)}
+.ao-clock .dt{display:flex;align-items:center;gap:5px;font-size:9.5px;font-weight:700;color:var(--ink2);letter-spacing:.015em;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0}
+.ao-clock .dt>span:first-child{color:var(--ink);letter-spacing:.025em}
+.ao-clock .dt i{font-style:normal;font-family:var(--cjk);font-weight:600;font-size:8px;line-height:1;color:var(--accent);padding:2px 4px;border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);
+  background:color-mix(in srgb,var(--accent) 7%,transparent);letter-spacing:.04em}
+.ao-clock .dt .dy{margin-left:auto;font-family:var(--cjk);font-size:8.5px;font-weight:500;color:color-mix(in srgb,var(--ink2) 72%,var(--mute));letter-spacing:.02em;white-space:nowrap}
+.ao-clock .bar{position:relative;height:10px;border:1px solid color-mix(in srgb,var(--accent) 26%,var(--hair));overflow:hidden;
+  background:repeating-linear-gradient(90deg,transparent 0 15px,color-mix(in srgb,var(--accent) 19%,transparent) 15px 16px),
+    linear-gradient(180deg,color-mix(in srgb,var(--band) 82%,var(--panel)) 0%,color-mix(in srgb,var(--panel) 50%,var(--band)) 100%);
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+.ao-clock .bar span{position:absolute;left:0;top:0;bottom:0;min-width:3px;overflow:hidden;background:linear-gradient(90deg,var(--ink2) 0%,var(--accent) 58%,var(--c-hi) 100%);
+  box-shadow:0 0 8px color-mix(in srgb,var(--accent) 55%,transparent);transition:width .45s linear}
+.ao-clock .bar span::after{content:'';position:absolute;top:0;bottom:0;left:0;width:50%;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 50%,#fff) 50%,transparent);opacity:.7;transform:translateX(-160%);animation:cxSweep 4.6s cubic-bezier(.4,0,.2,1) infinite}
+.ao-clock .cf{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:9px;color:var(--mute);font-family:var(--cjk);white-space:nowrap}
+.ao-clock .cf span{display:inline-flex;align-items:center;gap:4px;color:var(--ink2)}
+.ao-clock .cf span::before{content:'';width:4px;height:4px;transform:rotate(45deg);background:var(--accent);box-shadow:0 0 5px color-mix(in srgb,var(--accent) 70%,transparent)}
+.ao-clock .cf b{font-weight:700;color:var(--ink);font-family:var(--font);font-variant-numeric:tabular-nums;letter-spacing:.01em;text-shadow:0 0 8px color-mix(in srgb,var(--accent) 26%,transparent)}
+
+/* 中列：天气观测站 */
+.ao-clock .wx{grid-column:2;grid-row:2;position:relative;box-sizing:border-box;display:grid;row-gap:6px;align-content:center;min-width:0;
+  padding:2px 0 1px 12px;border-left:1px solid color-mix(in srgb,var(--accent) 30%,var(--hair));color:var(--ink2);font-family:var(--cjk)}
+.ao-clock .wxt{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;font-size:9.5px;line-height:1.15;white-space:nowrap}
+.ao-clock .wxloc{display:flex;align-items:center;gap:5px;font-weight:700;color:var(--ink);letter-spacing:.05em;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ao-clock .wxloc::before{content:'';flex:none;width:5px;height:5px;border-radius:50%;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 40%,transparent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 70%,transparent)}
+.ao-clock .wxmeta{display:flex;align-items:center;gap:6px;flex:none;color:var(--mute);font-size:8.5px}
+.ao-clock .wxrange{display:inline-flex;align-items:center;gap:2px;padding:1px 5px;border:1px solid color-mix(in srgb,var(--accent) 18%,var(--hair));background:color-mix(in srgb,var(--accent) 5%,transparent);
+  color:var(--ink2);font-family:var(--cjk);letter-spacing:.02em;line-height:1.3}
+.ao-clock .wxrange b,.ao-clock .wxrange .lo{font-family:var(--font);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:0}
+.ao-clock .wxrange b{color:var(--ink)}
+.ao-clock .wxrange .lo{color:var(--ink2);opacity:.82}
+.ao-clock .wxrange .sep{opacity:.4;margin:0 1px}
+.ao-clock .wxage{font-size:8px;color:var(--mute);letter-spacing:.015em;font-variant-numeric:tabular-nums}
+.ao-clock .wxflag{color:var(--mute);font-size:8px;letter-spacing:.04em}
+
+/* 天气状态色：晴/多云暖金，雨雪月相冷蓝，雷暴玫红；全部取既有主题 token */
+.ao-clock [data-wx='clear'],.ao-clock [data-wx='partly']{--wx-hue:var(--v-check,#ffc857)}
+.ao-clock [data-wx='moon'],.ao-clock [data-wx='drizzle'],.ao-clock [data-wx='rain'],.ao-clock [data-wx='snow']{--wx-hue:var(--v-build,#7fb2ff)}
+.ao-clock [data-wx='cloud'],.ao-clock [data-wx='cloudy'],.ao-clock [data-wx='fog']{--wx-hue:var(--ink2)}
+.ao-clock [data-wx='storm'],.ao-clock [data-wx='alert']{--wx-hue:var(--v-review,#ff8ad4)}
+.ao-clock .wxmain{display:flex;align-items:center;gap:7px;min-width:0;min-height:68px}
+.ao-clock .wxnow{flex:1 1 148px;display:grid;grid-template-columns:54px minmax(0,1fr);grid-template-rows:auto auto;column-gap:2px;row-gap:0;align-items:center;align-content:center;min-width:0;white-space:nowrap;color:var(--ink2)}
+.ao-clock .wxnow .wxsym{grid-column:1;grid-row:1 / span 2;position:relative;display:grid;place-items:center;width:52px;height:52px;color:var(--wx-hue,var(--accent));border-radius:50%;
+  background:radial-gradient(circle at 38% 30%,color-mix(in srgb,var(--wx-hue,var(--accent)) 24%,transparent) 0%,color-mix(in srgb,var(--wx-hue,var(--accent)) 6%,transparent) 48%,transparent 72%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wx-hue,var(--accent)) 22%,transparent),0 0 18px color-mix(in srgb,var(--wx-hue,var(--accent)) 12%,transparent)}
+.ao-clock .wxnow .wxsym::before{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px dashed color-mix(in srgb,var(--wx-hue,var(--accent)) 46%,transparent);opacity:.72;animation:cxOrbit 18s linear infinite}
+.ao-clock .wxnow .wxsym::after{content:'';position:absolute;right:1px;top:5px;width:4px;height:4px;border-radius:50%;background:var(--wx-hue,var(--accent));box-shadow:0 0 7px var(--wx-hue,var(--accent));animation:cxBeat 2.8s ease-in-out infinite}
+.ao-clock .wxnow .wxsym svg{width:38px;height:38px;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--wx-hue,var(--accent)) 50%,transparent));animation:cxFloat 5.6s ease-in-out infinite}
+.ao-clock .wxtemp{grid-column:2;grid-row:1;align-self:end;justify-self:start;display:flex;align-items:flex-start;font-family:var(--font);font-size:46px;font-weight:800;line-height:.88;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.07em;
+  text-shadow:0 0 16px color-mix(in srgb,var(--wx-hue,var(--accent)) 32%,transparent)}
+.ao-clock .wxtemp u{text-decoration:none;font-size:15px;font-weight:600;line-height:1;color:var(--wx-hue,var(--accent));margin-left:2px;margin-top:3px;letter-spacing:0;text-shadow:0 0 8px color-mix(in srgb,var(--wx-hue,var(--accent)) 46%,transparent)}
+.ao-clock .wxdesc{grid-column:2;grid-row:2;display:grid;gap:1px;align-content:center;min-width:0;overflow:hidden;line-height:1.12}
+.ao-clock .wxdesc strong{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:700;color:var(--ink2);letter-spacing:.02em;white-space:nowrap}
+.ao-clock .wxdesc small{display:flex;align-items:baseline;gap:2px;font-size:8.5px;color:var(--mute);letter-spacing:.015em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ao-clock .wxdesc small b{font-family:var(--font);font-weight:600;color:var(--ink2)}
+.ao-clock .wxdays{box-sizing:border-box;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;flex:1 1 180px;min-width:176px;max-width:204px;align-self:stretch;align-items:stretch;padding-left:0;border-left:0}
+.ao-clock .wd{position:relative;display:grid;grid-template-rows:auto 1fr auto;justify-items:center;align-items:center;gap:1px;min-width:0;padding:4px 0 3px;color:var(--ink2);font-family:var(--cjk);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 72%,transparent) 0%,color-mix(in srgb,var(--band) 78%,transparent) 100%);border:1px solid color-mix(in srgb,var(--hair) 86%,transparent);
+  clip-path:polygon(3px 0,100% 0,100% calc(100% - 3px),calc(100% - 3px) 100%,0 100%,0 3px);animation:cxForecastIn .48s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*45ms)}
+.ao-clock .wd:first-child{border-color:color-mix(in srgb,var(--accent) 34%,var(--hair));background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,var(--panel)) 0%,color-mix(in srgb,var(--band) 86%,transparent) 100%)}
+.ao-clock .wd:first-child::before{content:'';position:absolute;left:4px;right:4px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--wx-hue,var(--accent)),transparent);opacity:.85}
+.ao-clock .wdd{font-size:8.5px;line-height:1.1;color:color-mix(in srgb,var(--ink2) 72%,var(--mute));letter-spacing:.03em;white-space:nowrap;font-family:var(--cjk)}
+.ao-clock .wd:first-child .wdd{color:var(--accent);font-weight:700}
+.ao-clock .wdi{display:grid;place-items:center;height:18px;color:var(--wx-hue,var(--ink2))}
+.ao-clock .wdi svg{width:18px;height:18px;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--wx-hue,var(--accent)) 35%,transparent));animation:cxBob 4.2s ease-in-out infinite;animation-delay:calc(var(--i,0)*-.45s)}
+.ao-clock .wdt{display:grid;gap:0;font-family:var(--font);font-size:8.5px;line-height:1.13;font-variant-numeric:tabular-nums;letter-spacing:-.025em;white-space:nowrap;text-align:center;color:var(--ink2)}
+.ao-clock .wdt div{display:flex;align-items:baseline;justify-content:center;gap:2px}
+.ao-clock .wdt i{font-style:normal;font-family:var(--cjk);font-size:7.5px;line-height:1.1;color:color-mix(in srgb,var(--ink2) 68%,var(--mute));letter-spacing:0}
+.ao-clock .wh b{font-weight:700;color:var(--ink)}
+.ao-clock .wl span{font-weight:500;color:var(--mute)}
+.ao-clock .wxf{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 6px;min-width:0;padding:4px 8px;overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--hair) 84%,var(--accent));background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 7%,transparent),color-mix(in srgb,var(--accent) 2%,transparent) 45%,transparent);
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);font-size:8.8px;line-height:1.18;color:var(--mute);white-space:nowrap}
+.ao-clock .wfitem{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:3px;min-width:0;padding-left:7px;color:color-mix(in srgb,var(--ink2) 74%,var(--mute))}
+.ao-clock .wfitem>i{font-style:normal;min-width:0}
+.ao-clock .wfitem::before{content:'';position:absolute;left:1px;top:50%;width:3px;height:3px;margin-top:-1.5px;transform:rotate(45deg);background:var(--wf-tone,var(--accent));opacity:.9}
+.ao-clock .wf-water{--wf-tone:var(--v-build,#7fb2ff)}
+.ao-clock .wf-energy{--wf-tone:var(--v-check,#ffc857)}
+.ao-clock .wfitem b{flex:none;font-family:var(--font);font-weight:700;color:var(--wf-tone,var(--ink));font-variant-numeric:tabular-nums}
+.ao-clock .wfitem small{font-family:var(--font);font-size:7.5px;font-weight:600;color:color-mix(in srgb,var(--wf-tone,var(--ink2)) 74%,var(--mute));margin-left:0}
+
+/* 等待首包 / 未设置 / 获取失败 */
+.ao-clock .wx.quiet .wxt{color:var(--mute)}
+.ao-clock .wx.quiet .wxloc{color:var(--mute)}
+.ao-clock .wx.quiet .wxloc::before{border-color:var(--mute);background:transparent;box-shadow:none}
+.ao-clock .wx.quiet .wxmain{display:flex;align-items:center;gap:9px;min-height:66px}
+.ao-clock .wx.quiet .wxsym{display:grid;place-items:center;flex:none;width:46px;height:46px;color:var(--mute);opacity:.78;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--mute) 11%,transparent),transparent 70%)}
+.ao-clock .wx.quiet .wxsym svg{width:34px;height:34px;animation:none}
+.ao-clock .wx.quiet .wxsym::before,.ao-clock .wx.quiet .wxsym::after{display:none}
+.ao-clock .wxmsg{display:grid;gap:3px;min-width:0;line-height:1.2}
+.ao-clock .wxmsg strong{font-size:12px;font-weight:600;color:var(--ink2);letter-spacing:.04em;white-space:nowrap}
+.ao-clock .wxmsg small{font-size:9px;color:var(--mute);letter-spacing:.015em;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.ao-clock.ready{opacity:1}
+
+@keyframes cxBeat{0%,100%{opacity:.4;transform:scale(.84)}50%{opacity:1;transform:scale(1.18)}}
+@keyframes cxDial{to{transform:rotate(360deg)}}
+@keyframes cxOrbit{to{transform:rotate(360deg)}}
+@keyframes cxFloat{0%,100%{transform:translateY(1px)}50%{transform:translateY(-2px)}}
+@keyframes cxBob{0%,100%{transform:translateY(.6px)}50%{transform:translateY(-1.1px)}}
+@keyframes cxSweep{0%,18%{transform:translateX(-160%)}62%,100%{transform:translateX(260%)}}
+@keyframes cxForecastIn{from{opacity:0;transform:translateY(5px) scale(.97)}to{opacity:1;transform:none}}
+
+/* 宽屏底栏：仍占五栏正中，与两侧面板同高 */
+@media (min-width:1760px){
+  .panels>.panel{grid-row:1}
+  .panels>.panel:nth-of-type(1){grid-column:1}
+  .panels>.panel:nth-of-type(2){grid-column:2}
+  .panels>.panel:nth-of-type(3){grid-column:4}
+  .panels>.panel:nth-of-type(4){grid-column:5}
+  .panels>.ao-clock{position:relative;inset:auto;grid-column:3;grid-row:1;align-self:center;justify-self:center;z-index:1;max-width:100%}
+  .panels>.ao-clock.docked{height:184px;padding-top:9px;padding-bottom:10px;grid-template-rows:auto minmax(0,1fr)}
+  .panels.ao-compact>.panel:nth-of-type(2) .ph{flex-wrap:wrap;row-gap:0}
+  .panels.ao-compact>.panel:nth-of-type(2) .ph h2{overflow:visible;flex:0 0 auto}
+  .panels.ao-compact>.panel:nth-of-type(2) .ph span{margin-left:auto}
+  .panels.ao-compact>.panel:nth-of-type(4) .agents:not(:has(>li:nth-child(n+7))){grid-template-columns:minmax(0,1fr);grid-template-rows:none!important;grid-auto-flow:row;grid-auto-rows:minmax(0,1fr);row-gap:4px}
+}
+:root[data-theme='light'] .ao-clock{filter:drop-shadow(0 8px 14px rgba(28,32,30,.18)) drop-shadow(0 0 10px color-mix(in srgb,var(--accent) 7%,transparent))}
+:root[data-theme='light'] .ao-clock .tm,
+:root[data-theme='light'] .ao-clock .tm i,
+:root[data-theme='light'] .ao-clock .wxtemp,
+:root[data-theme='light'] .ao-clock .wxtemp u,
+:root[data-theme='light'] .ao-clock .cf b{text-shadow:none}
+:root[data-theme='light'] .ao-clock .wxnow .wxsym svg{filter:none}
+:root[data-theme='light'] .ao-clock .wfitem,
+:root[data-theme='light'] .ao-clock .wd:not(:first-child) .wdd,
+:root[data-theme='light'] .ao-clock .wdt i,
+:root[data-theme='light'] .ao-clock .dt .dy{color:var(--ink2)}
+:root[data-theme='light'] .ao-clock .ch b i,
+:root[data-theme='light'] .ao-clock .cf,
+:root[data-theme='light'] .ao-clock .wxage{color:color-mix(in srgb,var(--ink2) 68%,var(--mute))}
+:root[data-theme='light'] .ao-clock .ao-cal .d.out{opacity:.46}
+@media (prefers-reduced-motion:reduce){
+  .ao-clock,.ao-clock *,.ao-clock *::before,.ao-clock *::after{animation:none!important;transition:none!important}
+  .ao-clock .bar span::after{display:none}
+}
+@media (max-width:1150px){.ao-clock{display:none}}
+`;
 
   var box = null, hhmm = null, ss = null, day = null, wk = null, dy = null, fill = null, pct = null, rest = null;
-  var wx = null, wxAge = null;
+  var wx = null, wxAge = null, yearStat = null;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -192,6 +253,7 @@
   function iconNode(kind, size) {
     var wrap = el('span', 'wdi');
     var safe = KINDS[kind] ? kind : 'partly';
+    wrap.setAttribute('data-wx', safe);
     wrap.innerHTML = '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" ' +
       'stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" ' +
       'aria-hidden="true" focusable="false">' + ICON[safe] + '</svg>';
@@ -248,8 +310,9 @@
   /* 实况指标：只显示有值的项；老版本宿主（无风向/气压/紫外线）也能正常退化。 */
   function metricsNode(w) {
     var f = el('div', 'wxf');
+    var tone = { '湿度': 'water', '降水': 'water', '气压': 'energy', '紫外线': 'energy' };
     function add(label, value, unit) {
-      var item = el('span', 'wfitem');
+      var item = el('span', 'wfitem' + (tone[label] ? ' wf-' + tone[label] : ''));
       item.appendChild(el('i', null, label));
       var b = el('b', null, value);
       if (unit) b.appendChild(el('small', null, unit));
@@ -274,6 +337,7 @@
     wxAge = null;
     wx.title = '';
     wx.removeAttribute('aria-label');
+    wx.removeAttribute('data-wx');
 
     function quiet(kind, title, detail) {
       wx.classList.add('quiet');
@@ -308,6 +372,7 @@
       return;
     }
     wx.classList.remove('quiet');
+    wx.setAttribute('data-wx', weatherKindNow(w));
 
     var place = placeText(w) || '当前城市';
     wx.setAttribute('role', 'group');
@@ -361,6 +426,7 @@
       days.forEach(function (d, i) {
         if (!d || typeof d !== 'object') return;
         var col = el('div', 'wd');
+        col.style.setProperty('--i', i);
         col.setAttribute('role', 'listitem');
         col.setAttribute('aria-label', dayLabel(d, i) + '，' + (d.txt || '') + '，最高 ' + tempText(d.tmax) + '，最低 ' + tempText(d.tmin));
         col.appendChild(el('span', 'wdd', dayLabel(d, i)));
@@ -418,7 +484,13 @@
     ss.textContent = ':' + pad(d.getSeconds());
     day.textContent = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
     wk.textContent = WEEK[d.getDay()];
-    dy.textContent = '第 ' + dayOfYear(d) + ' 天';
+    var doy = dayOfYear(d);
+    dy.textContent = '第 ' + doy + ' 天';
+    if (yearStat) {
+      var fy = d.getFullYear();
+      var daysY = (fy % 4 === 0 && (fy % 100 !== 0 || fy % 400 === 0)) ? 366 : 365;
+      yearStat.textContent = 'YEAR ' + (doy / daysY * 100).toFixed(1) + '%';
+    }
     var p = s / 864;                             // = 已过秒数 / 86400 * 100
     fill.style.width = Math.max(0.4, Math.min(100, p)) + '%';
     pct.textContent = '已过 ' + p.toFixed(1) + '%';
@@ -520,6 +592,14 @@
 
     var ch = el('div', 'ch');
     ch.appendChild(el('b', null, 'CLOCK · 时间')).appendChild(el('i', null, '本地'));
+    var rail = el('span', 'cx-rail');
+    rail.setAttribute('aria-hidden', 'true');
+    ch.appendChild(rail);
+    yearStat = el('span', 'cx-year', 'YEAR —');
+    ch.appendChild(yearStat);
+    var live = el('span', 'cx-live', 'LIVE');
+    live.setAttribute('aria-hidden', 'true');
+    ch.appendChild(live);
     ch.appendChild(el('em', null, zoneText()));
     box.appendChild(ch);
 
