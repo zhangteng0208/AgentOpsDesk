@@ -6,7 +6,7 @@
 
 - Windows 10/11 x64、WebView2 Runtime。
 - 实测 Rust stable `1.100.0`；`Cargo.toml` 最低声明 `1.92`。
-- workspace 版本 `1.1.15`，锁定依赖见 `Cargo.lock`。
+- workspace 版本 `1.1.16`，锁定依赖见 `Cargo.lock`。
 
 ```powershell
 $env:CARGO_TARGET_DIR = "$PWD\rust\target"
@@ -20,8 +20,8 @@ cargo test --manifest-path rust\Cargo.toml --offline --workspace --quiet
 cargo build --manifest-path rust\Cargo.toml --release --locked -p desk-app -p desk-updater
 
 # 打包或发布（默认仅本地打包）
-pwsh -File scripts\release.ps1 -Version 1.1.15
-pwsh -File scripts\release.ps1 -Version 1.1.15 -Publish
+pwsh -File scripts\release.ps1 -Version 1.1.16
+pwsh -File scripts\release.ps1 -Version 1.1.16 -Publish
 ```
 
 ## 模块

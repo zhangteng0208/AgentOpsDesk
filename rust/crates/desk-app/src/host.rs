@@ -38,6 +38,29 @@ const BROWSER_ARGS: &str = "--no-first-run --disable-features=msWebOOUI,msPdfOOU
 --disable-background-timer-throttling --disable-backgrounding-occluded-windows \
 --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required";
 
+#[cfg(windows)]
+unsafe extern "system" {
+    fn PostQuitMessage(exit_code: i32);
+}
+
+/// Stop dispatching business events and end tao's Win32 message loop. Tao may
+/// still deliver already queued proxy events after `ControlFlow::Exit`; the
+/// explicit `WM_QUIT` makes exit prompt even when background feeds are busy.
+fn request_exit(
+    exiting: &mut bool,
+    exit_state: &AtomicU8,
+    control_flow: &mut ControlFlow,
+    code: u8,
+) {
+    *exiting = true;
+    exit_state.store(code, Ordering::Relaxed);
+    *control_flow = ControlFlow::Exit;
+    #[cfg(windows)]
+    unsafe {
+        PostQuitMessage(i32::from(code));
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FeedKind {
     Usage,
@@ -617,6 +640,9 @@ pub fn run(
     let mut next_update_check = Instant::now() + Duration::from_secs(12);
     let exit_state = Arc::new(AtomicU8::new(if smoke { 2 } else { 0 }));
     let loop_exit = Arc::clone(&exit_state);
+    // Tao can dispatch already queued proxy events after an exit is requested.
+    // Never run feeds, dialogs, or watchdog work during that teardown phase.
+    let mut exiting = false;
     let smoke_timeout = Duration::from_secs(40);
     logging::info(format!(
         "WebView2 已创建并加载 {}，等待页面 ready",
@@ -624,10 +650,13 @@ pub fn run(
     ));
 
     event_loop.run_return(move |event, _, control_flow| {
+        if exiting {
+            return;
+        }
         match event {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 logging::info("收到窗口关闭请求");
-                *control_flow = ControlFlow::Exit;
+                request_exit(&mut exiting, &loop_exit, control_flow, 0);
                 return;
             }
             Event::UserEvent(UserEvent::Ipc(body)) => {
@@ -680,7 +709,7 @@ pub fn run(
                         for k in FeedKind::ALL { if enabled(k, &cfg, &gcfg) && !busy[k.index()] { next[k.index()] = now; } }
                     }
                     "dashboard" => open_external(&target.url),
-                    "exit" => { logging::info("托盘请求退出"); loop_exit.store(0, Ordering::Relaxed); *control_flow = ControlFlow::Exit; return; }
+                    "exit" => { logging::info("托盘请求退出"); request_exit(&mut exiting, &loop_exit, control_flow, 0); return; }
                     "update:check" => {
                         if !update_ui.busy {
                             update_ui.set("正在检查更新…", true);
@@ -930,8 +959,7 @@ pub fn run(
                     match desk_updater::launch(&prepared, root, &backup) {
                         Ok(pid) => {
                             logging::info(format!("Rust 更新器已启动 pid={pid}，宿主退出以替换文件并重启"));
-                            loop_exit.store(0, Ordering::Relaxed);
-                            *control_flow = ControlFlow::Exit;
+                            request_exit(&mut exiting, &loop_exit, control_flow, 0);
                             return;
                         }
                         Err(error) => {
@@ -1009,14 +1037,12 @@ pub fn run(
         if smoke {
             if ready && snapshots[1].is_some() && snapshots[2].is_some() && loaded_at.is_some_and(|t| t.elapsed() >= Duration::from_millis(900)) {
                 logging::info(format!("冒烟通过：真实看板与 Rust 宿主 IPC 就绪，系统/进程首轮已完成，耗时 {:.2}s", started.elapsed().as_secs_f64()));
-                loop_exit.store(0, Ordering::Relaxed);
-                *control_flow = ControlFlow::Exit;
+                request_exit(&mut exiting, &loop_exit, control_flow, 0);
                 return;
             }
             if started.elapsed() >= smoke_timeout {
                 logging::error(format!("冒烟超时（{}s）：ready={ready} sys={} proc={}", smoke_timeout.as_secs(), snapshots[1].is_some(), snapshots[2].is_some()));
-                loop_exit.store(2, Ordering::Relaxed);
-                *control_flow = ControlFlow::Exit;
+                request_exit(&mut exiting, &loop_exit, control_flow, 2);
                 return;
             }
         }
