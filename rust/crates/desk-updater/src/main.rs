@@ -184,7 +184,7 @@ fn rollback(applied: &[Applied]) -> bool {
 }
 
 #[cfg(windows)]
-fn wait_parent(pid: u32) -> bool {
+fn wait_parent(pid: u32, timeout_ms: u32) -> Result<bool> {
     unsafe extern "system" {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
         fn WaitForSingleObject(handle: *mut std::ffi::c_void, millis: u32) -> u32;
@@ -194,17 +194,64 @@ fn wait_parent(pid: u32) -> bool {
     const WAIT_OBJECT_0: u32 = 0;
     let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
     if handle.is_null() {
-        return true;
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(87) {
+            return Ok(true);
+        }
+        return Err(anyhow!("打开旧版主程序进程失败：{error}"));
     }
-    let result = unsafe { WaitForSingleObject(handle, 20_000) };
+    let result = unsafe { WaitForSingleObject(handle, timeout_ms) };
     unsafe {
         CloseHandle(handle);
     }
-    result == WAIT_OBJECT_0
+    match result {
+        WAIT_OBJECT_0 => Ok(true),
+        258 => Ok(false),
+        other => bail!("等待旧版主程序退出失败（WaitForSingleObject={other}）"),
+    }
 }
 #[cfg(not(windows))]
-fn wait_parent(_pid: u32) -> bool {
-    true
+fn wait_parent(_pid: u32, _timeout_ms: u32) -> Result<bool> {
+    Ok(true)
+}
+
+/// Recover from a host that launched the helper but stayed alive. The helper
+/// was spawned by that exact PID and only reaches here after the grace period.
+#[cfg(windows)]
+fn terminate_parent(pid: u32) -> Result<()> {
+    unsafe extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
+        fn WaitForSingleObject(handle: *mut std::ffi::c_void, millis: u32) -> u32;
+        fn TerminateProcess(handle: *mut std::ffi::c_void, exit_code: u32) -> i32;
+        fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    }
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const PROCESS_TERMINATE: u32 = 0x0001;
+    let handle = unsafe { OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, 0, pid) };
+    if handle.is_null() {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(87) {
+            return Ok(());
+        }
+        return Err(anyhow!("打开滞留的旧版宿主进程失败：{error}"));
+    }
+    let terminated = unsafe { TerminateProcess(handle, 1) };
+    let error = (terminated == 0).then(std::io::Error::last_os_error);
+    let waited = unsafe { WaitForSingleObject(handle, 5_000) };
+    unsafe {
+        CloseHandle(handle);
+    }
+    if waited != 0 {
+        return Err(match error {
+            Some(error) => anyhow!("结束滞留的旧版宿主进程失败：{error}"),
+            None => anyhow!("旧版宿主进程收到结束请求后仍未退出（WaitForSingleObject={waited}）"),
+        });
+    }
+    Ok(())
+}
+#[cfg(not(windows))]
+fn terminate_parent(_pid: u32) -> Result<()> {
+    Ok(())
 }
 
 fn run(opts: &Options) -> Result<i32> {
@@ -227,8 +274,12 @@ fn run(opts: &Options) -> Result<i32> {
     if !opts.source.join("AgentOpsDesk.exe").is_file() {
         bail!("更新载荷缺少主程序");
     }
-    if !wait_parent(opts.pid) {
-        bail!("等待旧版主程序退出超时");
+    if !wait_parent(opts.pid, 20_000)? {
+        log(
+            "WARN",
+            &format!("旧版主程序 20 秒内未退出，结束滞留宿主 pid={}", opts.pid),
+        );
+        terminate_parent(opts.pid)?;
     }
     log("INFO", "旧版主程序已退出，开始更新");
     let backup_dir = opts.backup.join(format!(
@@ -388,4 +439,31 @@ fn main() {
         ),
     );
     std::process::exit(code);
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn force_terminates_parent_when_grace_period_expires() {
+        let mut child = Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("启动测试子进程");
+        let pid = child.id();
+        assert!(
+            !wait_parent(pid, 50).expect("查询测试子进程"),
+            "测试子进程应仍在运行"
+        );
+        terminate_parent(pid).expect("超时后应能终止滞留宿主");
+        assert!(
+            wait_parent(pid, 1_000).expect("等待测试子进程结束"),
+            "结束请求后子进程应退出"
+        );
+        let _ = child.wait();
+    }
 }

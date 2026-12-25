@@ -959,8 +959,11 @@ pub fn run(
                     match desk_updater::launch(&prepared, root, &backup) {
                         Ok(pid) => {
                             logging::info(format!("Rust 更新器已启动 pid={pid}，宿主退出以替换文件并重启"));
-                            request_exit(&mut exiting, &loop_exit, control_flow, 0);
-                            return;
+                            // The helper owns the swap and restart. ExitProcess
+                            // terminates tao's loop and releases the EXE lock
+                            // now; waiting for queued proxy events can leave the
+                            // updater waiting on a host that never exits.
+                            std::process::exit(0);
                         }
                         Err(error) => {
                             update_ui.set("检查更新…", false);
