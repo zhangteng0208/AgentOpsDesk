@@ -167,3 +167,23 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 - 包内 `AgentOpsDesk.exe`：8,929,792 字节，SHA-256 `4d82dff040b1b7a06e57695f44c27cb97407519766a2cb1ee7a516a908da0a53`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `cbae310d069a09844ba85aae602117671ac7da39d25a6e0088833d21c6e16387`。
 - 重新下载的 ZIP 解压至 `_dist\verify-v1.1.14\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.14\smoke-config.json --port 19034` 隔离启动：退出码 0，墙钟约 6.47 秒；日志确认自动识别自身根目录、11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19034 端口已释放，正式实例 PID 18668 仍独占 `127.0.0.1:8778`。
 - 原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.14`、`latestVersion=1.1.14`、`available=false`、`error=null`、`assetSize=4118969`，下载与校验地址均指向 v1.1.14 正式资产。本次交付范围为提交、推送与 GitHub Release；本机已安装部署目录未切换，正式实例继续运行。
+
+## 9. v1.1.15：GIT PULSE 单色仪表与托盘下载进度
+
+### 界面与交互增量
+
+- `skin/git-panel.js` 以黑白 SpaceX 仪表语言重绘 GIT PULSE：Hero 显示总提交、今日、近 7 日、单日峰值与仓库数轨道表盘；自动轮播快讯轨展示仓库、短 SHA、提交说明、作者、增删行与文件数；FLOW 用单色柱、面积线、扫描游标和日期标注呈现提交流量；RHYTHM 以星期 × 2 小时明度热图呈现节律；REPOS 以等宽单色能量条展示仓库贡献排行。全部数字沿用真实 Git 数据，保留暗色/亮色主题与减少动态效果分支。
+- `rust/crates/desk-app/src/tray.rs` 新增下载百分比安全计算与进度文案，支持版本、百分比、已下载/总大小与 MB 展示；`rust/crates/desk-app/src/host.rs` 让通知栏更新项原地刷新文本与启用状态，下载阶段禁用重复触发，并在检查、无更新、失败与启动失败路径恢复可检查入口。
+
+### 验证记录
+
+- `git diff --check` 无空白问题；源码格式检查与 Clippy 已通过。发布脚本实跑 `cargo test --workspace`：`desk-app` 10 passed / 1 ignored，`desk-bridge` 73 passed，`desk-core` 6 passed，其余目标无失败用例；`cargo build --release --locked` 生成 v1.1.15 宿主与更新器。
+
+### v1.1.15 发布物与验收
+
+- Git Pulse 重设计已先行提交为 `5c4ac8a`；本次版本提交 `86299f8338a357d9939d580d6dabd2c7a85c0866`（`feat: show update download progress in tray and release v1.1.15`）包含托盘进度、变更日志、发布说明及版本号提升，已推送至 `origin/main`；远端标签 `v1.1.15` 指向该提交。发布说明见 `release-notes/v1.1.15.md`。
+- `_dist\v1.1.15\AgentOpsDesk-win-x64.zip`：4,123,259 字节，SHA-256 `a0dcb7dcdd5d6c389a4a9fd6b724886113155e6c61664f7417cadb293ea36e95`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 17 个文件：两 Rust EXE、页面、11 个皮肤和 3 个企微辅助脚本；15 个页面/皮肤/脚本逐文件与工作树哈希一致，未包含日志、本机配置、会话或备份。
+- [GitHub Release v1.1.15](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.15) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-25T07:02:33Z`；ZIP 与 `.sha256` 两个资产均为 `uploaded`。
+- 包内 `AgentOpsDesk.exe`：8,934,912 字节，SHA-256 `f365897320425cc7064160edd5c6b346b90c7e16477f16c409fb32b51c651990`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `8962712c7c5922c49a13c98b46c4ca3b4f029c39585e81da3a86313f5e2d5e5b`。
+- 重新下载的 ZIP 解压至 `_dist\verify-v1.1.15\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.15\smoke-config.json --port 19035` 隔离启动：退出码 0，墙钟约 5.92 秒；日志确认自动识别自身根目录、`git-panel.js`（58,527 字节）等 11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19035 端口已释放；本机已安装目录未被发布脚本切换，PID 20124 继续监听 `127.0.0.1:8778`，页面根路径返回 HTTP 200（109,914 字节）。
+- 重建原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.15`、`latestVersion=1.1.15`、`available=false`、`error=null`、`assetSize=4123259`，下载与校验地址均指向 v1.1.15 正式资产。
