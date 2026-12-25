@@ -19,7 +19,10 @@ use tao::{
     platform::run_return::EventLoopExtRunReturn,
     window::WindowBuilder,
 };
-use tray_icon::{TrayIcon, TrayIconBuilder, menu::MenuEvent};
+use tray_icon::{
+    TrayIcon, TrayIconBuilder,
+    menu::{MenuEvent, MenuItem},
+};
 use wry::{Theme, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
 use crate::{
@@ -80,8 +83,34 @@ enum UserEvent {
     Menu(String),
     Feed(FeedKind, Result<FeedOutput, String>, Option<(f64, f64)>),
     UpdateChecked(desk_updater::UpdateInfo, bool),
+    UpdateProgress {
+        version: String,
+        done: u64,
+        total: u64,
+    },
     UpdateStaged(Result<desk_updater::Prepared, String>),
     OdLogin(i32),
+}
+
+struct TrayUpdateUi {
+    item: MenuItem,
+    label: String,
+    busy: bool,
+}
+
+impl TrayUpdateUi {
+    fn set(&mut self, label: impl Into<String>, busy: bool) {
+        self.label = label.into();
+        self.busy = busy;
+        self.item.set_text(&self.label);
+        self.item.set_enabled(!busy);
+    }
+
+    fn replace(&mut self, item: MenuItem) {
+        self.item = item;
+        self.item.set_text(&self.label);
+        self.item.set_enabled(!self.busy);
+    }
 }
 
 const BOOTSTRAP: &str = r#"
@@ -341,6 +370,7 @@ fn initialization_scripts(root: &Path, cfg: &AppConfig, git: &GitConfig) -> Resu
     Ok(scripts)
 }
 
+#[allow(clippy::too_many_arguments)] // Tray inputs plus the live Windows updater menu item.
 fn rebuild_menu(
     tray: &TrayIcon,
     cfg: &AppConfig,
@@ -349,9 +379,13 @@ fn rebuild_menu(
     weather_summary: &str,
     hidden: bool,
     screens: &[tray::ScreenChoice],
+    update_ui: &mut TrayUpdateUi,
 ) {
     match tray::build(cfg, git, usage_summary, weather_summary, hidden, screens) {
-        Ok(menu) => tray.set_menu(Some(Box::new(menu))),
+        Ok(menu) => {
+            update_ui.replace(menu.update_item);
+            tray.set_menu(Some(Box::new(menu.menu)));
+        }
         Err(error) => logging::warn(format!("重建托盘菜单失败：{error}")),
     }
 }
@@ -501,7 +535,10 @@ pub fn run(
         format!("{}{} · 正在更新", cfg.weather_province, cfg.weather_city)
     };
     let mut hidden = false;
-    let first_menu = tray::build(
+    let tray::TrayMenu {
+        menu: first_menu,
+        update_item,
+    } = tray::build(
         &cfg,
         &gcfg,
         &usage_summary,
@@ -517,6 +554,11 @@ pub fn run(
             .build()
             .context("创建系统托盘失败")?,
     );
+    let mut update_ui = TrayUpdateUi {
+        item: update_item,
+        label: "检查更新…".to_owned(),
+        busy: false,
+    };
 
     let scripts = initialization_scripts(root, &cfg, &gcfg)?;
     let mut context = WebContext::new(Some(user_data_dir.to_path_buf()));
@@ -571,7 +613,6 @@ pub fn run(
     let mut loaded_at: Option<Instant> = None;
     let mut started = Instant::now();
     let mut last_watchdog = Instant::now();
-    let mut update_busy = false;
     let mut od_login_busy = false;
     let mut next_update_check = Instant::now() + Duration::from_secs(12);
     let exit_state = Arc::new(AtomicU8::new(if smoke { 2 } else { 0 }));
@@ -617,7 +658,7 @@ pub fn run(
                             cfg.weather_province = province; cfg.weather_city = city; cfg.weather_lat = None; cfg.weather_lon = None;
                             if let Err(error) = cfg.save(config_path) { logging::warn(format!("保存天气城市失败：{error}")); }
                             weather_summary = format!("{}{} · 正在更新", cfg.weather_province, cfg.weather_city);
-                            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                             next[FeedKind::Weather.index()] = Instant::now();
                             logging::info(format!("天气城市已更新：{}{}", cfg.weather_province, cfg.weather_city));
                         } else {
@@ -633,16 +674,16 @@ pub fn run(
                 logging::info(format!("托盘动作：{id}"));
                 let now = Instant::now();
                 match id.as_str() {
-                    "show" => { hidden = false; desktop::set_visible(native_hwnd(&window), true); rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens); }
-                    "hide" => { hidden = true; desktop::set_visible(native_hwnd(&window), false); rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens); }
+                    "show" => { hidden = false; desktop::set_visible(native_hwnd(&window), true); rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui); }
+                    "hide" => { hidden = true; desktop::set_visible(native_hwnd(&window), false); rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui); }
                     "refresh" => {
                         for k in FeedKind::ALL { if enabled(k, &cfg, &gcfg) && !busy[k.index()] { next[k.index()] = now; } }
                     }
                     "dashboard" => open_external(&target.url),
                     "exit" => { logging::info("托盘请求退出"); loop_exit.store(0, Ordering::Relaxed); *control_flow = ControlFlow::Exit; return; }
                     "update:check" => {
-                        if !update_busy {
-                            update_busy = true;
+                        if !update_ui.busy {
+                            update_ui.set("正在检查更新…", true);
                             let p = proxy.clone();
                             std::thread::spawn(move || { let info = desk_updater::check_latest(); let _ = p.send_event(UserEvent::UpdateChecked(info, true)); });
                             logging::info("正在检查正式版更新");
@@ -695,7 +736,7 @@ pub fn run(
                         let on = gcfg.show_panel;
                         let js = format!("window.__AO_GIT_SHOW__={on};(window.__AO_GIT_SET_SHOW__?String(window.__AO_GIT_SET_SHOW__({on})):'no-skin')");
                         if let Err(error) = webview.evaluate_script(&js) { logging::warn(format!("切换 Git 面板失败：{error}")); }
-                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                         if gcfg.enabled && !gcfg.repos.is_empty() && !busy[3] { next[3] = now; }
                     }
                     "git:add" => {
@@ -704,7 +745,7 @@ pub fn run(
                                 Ok(message) => logging::info(format!("Git 仓库「{}」：{message}", folder.display())),
                                 Err(error) => logging::warn(format!("添加 Git 仓库失败：{error}")),
                             }
-                            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                             if gcfg.enabled && !gcfg.repos.is_empty() && !busy[3] { next[3] = now; }
                         }
                     }
@@ -717,7 +758,7 @@ pub fn run(
                         let payload = feeds::weather_empty().payload;
                         snapshots[4] = Some(payload.clone());
                         if ready { push_snapshot(&webview, FeedKind::Weather, &payload); }
-                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                     }
                     other if other.starts_with("monitor:") => {
                         let key = other.trim_start_matches("monitor:");
@@ -738,7 +779,7 @@ pub fn run(
                                 "已切换显示屏幕「{}」→ ({},{}) {}×{}",
                                 cfg.monitor, bounds.0, bounds.1, bounds.2, bounds.3
                             ));
-                            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                         }
                     }
                     "interactive" => {
@@ -746,7 +787,7 @@ pub fn run(
                         if cfg.interactive { cfg.no_activate = false; }
                         if let Err(error) = cfg.save(config_path) { logging::warn(format!("保存交互模式失败：{error}")); }
                         #[cfg(windows)] apply_desktop_layer(&window, &cfg, bounds, &mut host, &mut attached);
-                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                     }
                     other if other.starts_with("palette:") => {
                         let p = appearance::palette(other.trim_start_matches("palette:"));
@@ -756,13 +797,13 @@ pub fn run(
                             Ok(()) => logging::info(format!("已切换配色：{}", p.label)),
                             Err(error) => logging::warn(format!("切换配色失败：{error}")),
                         }
-                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                        rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                     }
                     other if other.starts_with("git:remove:") => {
                         if let Ok(index) = other.trim_start_matches("git:remove:").parse::<usize>()
                             && let Some(path) = gcfg.repos.get(index).cloned() {
                                 gcfg.remove(root, &path);
-                                rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+                                rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
                                 if !busy[3] { next[3] = now; }
                             }
                     }
@@ -800,7 +841,7 @@ pub fn run(
                 // 菜单状态只在用户操作引起实际变化时重建。
             }
             Event::UserEvent(UserEvent::UpdateChecked(info, interactive)) => {
-                update_busy = false;
+                update_ui.set("检查更新…", false);
                 next_update_check = Instant::now() + Duration::from_secs(6 * 3600);
                 if let Some(error) = info.error.as_deref() {
                     logging::warn(format!("检查更新失败：{error}"));
@@ -820,11 +861,18 @@ pub fn run(
                         .set_description(format!("发现新版本 {latest}（当前 {}）。\n\n{notes}\n\n现在下载、校验并重启更新吗？", info.current_version))
                         .set_level(rfd::MessageLevel::Info).set_buttons(rfd::MessageButtons::YesNo).show();
                     if answer == rfd::MessageDialogResult::Yes {
-                        update_busy = true;
+                        let version = info.latest_version.clone().unwrap_or_else(|| "新版本".to_owned());
+                        update_ui.set(tray::download_progress(&version, 0, info.asset_size), true);
                         let p = proxy.clone();
                         std::thread::spawn(move || {
                             let mut last_logged = 0u64;
+                            let mut last_percent = u64::MAX;
                             let result = desk_updater::prepare(&info, &mut |done, total| {
+                                let percent = tray::download_percent(done, total);
+                                if percent != last_percent {
+                                    last_percent = percent;
+                                    let _ = p.send_event(UserEvent::UpdateProgress { version: version.clone(), done, total });
+                                }
                                 if total > 0 && done.saturating_sub(last_logged) >= 8 * 1024 * 1024 {
                                     last_logged = done;
                                     logging::info(format!("更新下载 {:.1} / {:.1} MB", done as f64 / 1_048_576.0, total as f64 / 1_048_576.0));
@@ -834,6 +882,9 @@ pub fn run(
                         });
                     }
                 }
+            }
+            Event::UserEvent(UserEvent::UpdateProgress { version, done, total }) => {
+                update_ui.set(tray::download_progress(&version, done, total), true);
             }
             Event::UserEvent(UserEvent::OdLogin(code)) => {
                 od_login_busy = false;
@@ -870,7 +921,7 @@ pub fn run(
             }
             Event::UserEvent(UserEvent::UpdateStaged(result)) => match result {
                 Err(error) => {
-                    update_busy = false;
+                    update_ui.set("检查更新…", false);
                     logging::error(format!("更新准备失败：{error}"));
                     rfd::MessageDialog::new().set_title("AgentOps Desk 更新").set_description(format!("更新准备失败：\n{error}\n\n当前版本保持运行。")).set_level(rfd::MessageLevel::Error).show();
                 }
@@ -884,7 +935,7 @@ pub fn run(
                             return;
                         }
                         Err(error) => {
-                            update_busy = false;
+                            update_ui.set("检查更新…", false);
                             logging::error(format!("启动 Rust 更新器失败：{error:#}"));
                             rfd::MessageDialog::new().set_title("AgentOps Desk 更新").set_description(format!("启动更新器失败：\n{error:#}")).set_level(rfd::MessageLevel::Error).show();
                         }
@@ -898,7 +949,7 @@ pub fn run(
             window.set_visible(true);
             #[cfg(windows)]
             desktop::set_visible(native_hwnd(&window), true);
-            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens);
+            rebuild_menu(&tray, &cfg, &gcfg, &usage_summary, &weather_summary, hidden, &screens, &mut update_ui);
             logging::info("收到重复启动请求：已显示现有大屏");
         }
         if ready {
@@ -948,8 +999,8 @@ pub fn run(
                     }
                 }
             }
-            if !update_busy && !smoke && now >= next_update_check {
-                update_busy = true;
+            if !update_ui.busy && !smoke && now >= next_update_check {
+                update_ui.set("正在检查更新…", true);
                 let p = proxy.clone();
                 std::thread::spawn(move || { let info = desk_updater::check_latest(); let _ = p.send_event(UserEvent::UpdateChecked(info, false)); });
             }

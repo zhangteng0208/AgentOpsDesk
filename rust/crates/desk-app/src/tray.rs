@@ -34,6 +34,27 @@ fn normal(id: &str, text: &str) -> Result<MenuItem> {
     Ok(MenuItem::with_id(id, text, true, None))
 }
 
+pub struct TrayMenu {
+    pub menu: Menu,
+    pub update_item: MenuItem,
+}
+
+pub fn download_percent(done: u64, total: u64) -> u64 {
+    done.min(total)
+        .saturating_mul(100)
+        .checked_div(total)
+        .unwrap_or(0)
+}
+
+pub fn download_progress(version: &str, done: u64, total: u64) -> String {
+    let percent = download_percent(done, total);
+    format!(
+        "正在下载更新 v{version} · {percent}% · {:.1}/{:.1} MB",
+        done as f64 / 1_048_576.0,
+        total as f64 / 1_048_576.0
+    )
+}
+
 pub fn build(
     cfg: &AppConfig,
     git: &GitConfig,
@@ -41,7 +62,7 @@ pub fn build(
     _weather_summary: &str,
     hidden: bool,
     screens: &[ScreenChoice],
-) -> Result<Menu> {
+) -> Result<TrayMenu> {
     let menu = Menu::new();
     let title = format!("{} · {}", cfg.title.trim(), cfg.subtitle.trim());
     menu.append(&MenuItem::with_id(
@@ -130,7 +151,8 @@ pub fn build(
     weather_menu.append(&normal("weather:clear", "清除城市")?)?;
     menu.append(&weather_menu)?;
 
-    menu.append(&normal("update:check", "检查更新…")?)?;
+    let update_item = normal("update:check", "检查更新…")?;
+    menu.append(&update_item)?;
     menu.append(&PredefinedMenuItem::separator())?;
     menu.append(&normal(
         "interactive",
@@ -141,7 +163,7 @@ pub fn build(
         },
     )?)?;
     menu.append(&normal("exit", "退出 AgentOps Desk")?)?;
-    Ok(menu)
+    Ok(TrayMenu { menu, update_item })
 }
 
 fn selected_screen(wanted: &str, screens: &[ScreenChoice]) -> String {
@@ -176,5 +198,23 @@ mod tests {
         assert_eq!(selected_screen("99", &screens), "1");
         assert_eq!(selected_screen("-1", &screens), "1");
         assert_eq!(selected_screen("all", &screens), "1");
+    }
+
+    #[test]
+    fn shows_download_percent_and_size() {
+        let mb = 1_048_576;
+        assert_eq!(
+            download_progress("1.2.3", 0, 4 * mb),
+            "正在下载更新 v1.2.3 · 0% · 0.0/4.0 MB"
+        );
+        assert_eq!(
+            download_progress("1.2.3", 2 * mb, 4 * mb),
+            "正在下载更新 v1.2.3 · 50% · 2.0/4.0 MB"
+        );
+        assert_eq!(
+            download_progress("1.2.3", 5 * mb, 4 * mb),
+            "正在下载更新 v1.2.3 · 100% · 5.0/4.0 MB"
+        );
+        assert!(download_progress("1.2.3", 1, 0).contains(" · 0% · "));
     }
 }
