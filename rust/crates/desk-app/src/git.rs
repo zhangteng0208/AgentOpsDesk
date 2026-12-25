@@ -100,6 +100,32 @@ fn git(repo: &str, args: &[&str]) -> std::result::Result<String, String> {
     }
 }
 
+fn count_uncommitted_files(porcelain: &str) -> usize {
+    // `git status --porcelain=v1` emits one line per changed path. A rename is
+    // still one line (source -> destination), unlike its two `-z` records.
+    porcelain.lines().filter(|line| !line.is_empty()).count()
+}
+
+fn uncommitted_files(repo: &str) -> Option<usize> {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(repo)
+        .args(["status", "--porcelain=v1", "--untracked-files=all"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let out = command.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(count_uncommitted_files(&String::from_utf8_lossy(
+        &out.stdout,
+    )))
+}
+
 #[derive(Debug)]
 struct Commit {
     repo: String,
@@ -188,17 +214,18 @@ pub fn refresh(cfg: &GitConfig) -> (Value, String) {
             .unwrap_or_default()
             .trim()
             .to_string();
+        let dirty_files = uncommitted_files(path);
         let spec =
             "--pretty=format:\u{1}C%H\u{1f}%h\u{1f}%an\u{1f}%aI\u{1f}%s\u{1f}%P\u{1f} --numstat"
                 .to_string();
         match git(path, &["log", "-n", &cfg.max_commits.to_string(), "--date=iso-strict", &spec]) {
             Ok(log) if !log.starts_with("fatal:") && !log.to_ascii_lowercase().contains("not a git repository") => {
                 let rows = parse_log(&log, &name);
-                repos.push(json!({"name":name,"path":path,"branch":if branch.starts_with("fatal"){String::new()}else{branch},"count":rows.len(),"error":null}));
+                repos.push(json!({"name":name,"path":path,"branch":if branch.starts_with("fatal"){String::new()}else{branch},"count":rows.len(),"dirtyFiles":dirty_files,"error":null}));
                 timeline.extend(rows);
             }
-            Ok(log) => repos.push(json!({"name":name,"path":path,"branch":"","count":0,"error":log.lines().next().unwrap_or("git 错误").chars().take(160).collect::<String>()})),
-            Err(e) => repos.push(json!({"name":name,"path":path,"branch":"","count":0,"error":e})),
+            Ok(log) => repos.push(json!({"name":name,"path":path,"branch":"","count":0,"dirtyFiles":dirty_files,"error":log.lines().next().unwrap_or("git 错误").chars().take(160).collect::<String>()})),
+            Err(e) => repos.push(json!({"name":name,"path":path,"branch":"","count":0,"dirtyFiles":dirty_files,"error":e})),
         }
     }
     timeline.sort_by_key(|x| std::cmp::Reverse(x.at));
@@ -244,5 +271,12 @@ mod tests {
         assert_eq!(c.len(), 1);
         assert_eq!((c[0].add, c[0].del, c[0].files), (2, 3, 2));
         assert!(c[0].merge);
+    }
+
+    #[test]
+    fn counts_porcelain_entries_as_changed_files() {
+        let status = " M deploy/docker-compose.yml\n?? notes/new file.md\nR  old.txt -> new.txt\nA  staged.txt\n";
+        assert_eq!(count_uncommitted_files(status), 4);
+        assert_eq!(count_uncommitted_files(""), 0);
     }
 }

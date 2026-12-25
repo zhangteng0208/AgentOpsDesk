@@ -4,7 +4,7 @@
  *
  * 数据契约保持不变（宿主写入 window.__AO_GIT__ 后派发 ao-git 事件）：
  *   { at, enabled, show, intervalSec,
- *     repos:    [{ name, path, branch, count, error }],
+ *     repos:    [{ name, path, branch, count, dirtyFiles, error }],
  *     timeline: [{ repo, shortSha, author, at, subject, add, del, files, merge }],
  *     stats:    { repos, total, today, week, lastAt } }
  * 显示开关：window.__AO_GIT_SHOW__ / window.__AO_GIT_SET_SHOW__(bool)。
@@ -40,7 +40,7 @@
   /* DESIGN-spacex.md · light surface: white canvas, ink, cool paper, light hairline */
   --gp-bg:#ffffff;--gp-surface:#f0f0fa;--gp-ink:#000000;--gp-ink2:#5a5a5f;--gp-mute:#5a5a5f;
   --gp-line:#e0e0e8;--gp-a:#000000;--gp-b:#000000;--gp-c:#3a3a3f;--gp-d:#5a5a5f;
-  --gp-metal:#5a5a5f;--gp-sheen:rgba(255,255,255,.46);
+  --gp-metal:#5a5a5f;--gp-sheen:rgba(255,255,255,.46);--gp-red:#c62828;
   /* canvas tokens: keep the neutral palette explicit inside this widget */
   --bg:var(--gp-bg);--band:var(--gp-surface);--panel:var(--gp-bg);--ink:var(--gp-ink);--ink2:var(--gp-ink2);--mute:var(--gp-mute);--hair:var(--gp-line);--accent:var(--gp-b);
   position:absolute;z-index:2;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;
@@ -55,12 +55,12 @@
 :root[data-theme="dark"] .ao-git{
   --gp-bg:#000000;--gp-surface:#0a0a0a;--gp-ink:#ffffff;--gp-ink2:#f0f0fa;--gp-mute:#a6a6b0;
   --gp-line:#3a3a3f;--gp-a:#ffffff;--gp-b:#f0f0fa;--gp-c:#c8c8d2;--gp-d:#a6a6b0;
-  --gp-metal:#b5b5c0;--gp-sheen:rgba(0,0,0,.40);
+  --gp-metal:#b5b5c0;--gp-sheen:rgba(0,0,0,.40);--gp-red:#ff6b6b;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ao-git{
   --gp-bg:#000000;--gp-surface:#0a0a0a;--gp-ink:#ffffff;--gp-ink2:#f0f0fa;--gp-mute:#a6a6b0;
   --gp-line:#3a3a3f;--gp-a:#ffffff;--gp-b:#f0f0fa;--gp-c:#c8c8d2;--gp-d:#a6a6b0;
-  --gp-metal:#b5b5c0;--gp-sheen:rgba(0,0,0,.40);
+  --gp-metal:#b5b5c0;--gp-sheen:rgba(0,0,0,.40);--gp-red:#ff6b6b;
 }}
 .ao-git.stale{opacity:.52}
 .ao-git *{box-sizing:border-box}
@@ -163,6 +163,7 @@
 .ao-git .rp .rpt{display:flex;align-items:center;gap:4px;height:11px;line-height:11px;min-width:0}
 .ao-git .rp .rk{flex:none;width:12px;font-size:6px;font-weight:700;color:var(--repo);letter-spacing:.01em;opacity:.92}
 .ao-git .rp .rn{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--cjk);font-size:8px;font-weight:500;letter-spacing:.012em;color:var(--gp-ink)}
+.ao-git .rp .uncommitted{flex:none;font-size:7.5px;line-height:11px;font-weight:800;color:var(--gp-red);letter-spacing:.01em;font-variant-numeric:tabular-nums}
 .ao-git .rp .rv{flex:none;min-width:17px;text-align:right;font-size:8px;font-weight:700;color:var(--gp-ink);font-variant-numeric:tabular-nums}
 .ao-git .rp .rpct{flex:none;width:28px;text-align:right;font-size:6px;color:var(--gp-mute);font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .ao-git .rp .rt{position:relative;height:4px;border-radius:1px;background:color-mix(in srgb,var(--gp-line) 76%,transparent);overflow:hidden}
@@ -323,7 +324,11 @@
     var order = repoOrder(), rows = [];
     order.forEach(function (name) {
       var r = byName[name];
-      rows.push({ name: name, count: (r && typeof r.count === 'number') ? r.count : (t[name] || 0) });
+      rows.push({
+        name: name,
+        count: (r && typeof r.count === 'number') ? r.count : (t[name] || 0),
+        dirtyFiles: (r && typeof r.dirtyFiles === 'number' && isFinite(r.dirtyFiles)) ? r.dirtyFiles : null
+      });
     });
     var stats = (data && data.stats) || {};
     var total = Number(stats.total);
@@ -791,6 +796,12 @@
       top.appendChild(el('span', 'rk', pad2(idx + 1)));
       top.appendChild(el('span', 'rn', r.name));
       top.querySelector('.rn').title = r.name;
+      if (r.dirtyFiles > 0) {
+        var dirty = el('span', 'uncommitted', '+' + r.dirtyFiles);
+        dirty.title = r.dirtyFiles + ' 个文件有未提交改动';
+        dirty.setAttribute('aria-label', dirty.title);
+        top.appendChild(dirty);
+      }
       top.appendChild(el('b', 'rv', String(r.count)));
       var pct = total > 0 ? Math.min(100, r.count / total * 100) : 0;
       top.appendChild(el('span', 'rpct', pct.toFixed(1) + '%'));
