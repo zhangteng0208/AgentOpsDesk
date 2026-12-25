@@ -1,7 +1,7 @@
 # AgentOps Desk Rust 迁移：交付记录
 
-> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.17`；v1.1.17 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.17)，此前 [v1.1.16](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.16)、[v1.1.15](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.15)、[v1.1.14](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)、[v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13) 与 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 的交付证据保留在下方。
-> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，v1.1.13 见第 7 节，v1.1.14 见第 8 节，v1.1.15 见第 9 节，最新增量见第 10 节。
+> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.18`；v1.1.18 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.18)，此前 [v1.1.17](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.17)、[v1.1.16](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.16)、[v1.1.15](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.15)、[v1.1.14](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)、[v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13) 与 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 的交付证据保留在下方。
+> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，v1.1.13 见第 7 节，v1.1.14 见第 8 节，v1.1.15 见第 9 节，v1.1.16、v1.1.17 与 v1.1.18 见第 10–12 节。
 
 ## 1. 迁移后的实际架构
 
@@ -234,3 +234,27 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 - 重新下载的 ZIP 解压至 `_dist\verify-v1.1.17\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.17\smoke-config.json --port 19038` 隔离启动：退出码 0，墙钟 8.75 秒；日志确认 11 个皮肤注入（含 `sysproc-panel.js` 25,043 字节、`git-panel.js` 59,153 字节）、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过，宿主退出 code=0。19038 端口已释放，未改正式配置。
 - 重建原生更新器 `cargo run --offline -p desk-updater --example check` 回读：`currentVersion=1.1.17`、`latestVersion=1.1.17`、`available=false`、`error=null`、`assetSize=4124386`，下载与校验地址均指向 v1.1.17 正式资产，release notes 与本版一致。
 - 本次交付范围为提交、推送与 GitHub Release；发布脚本未切换本机安装的二进制。正式实例 PID `19032` 以无调试参数运行并保持监听 `127.0.0.1:8778`；工作区皮肤已由该实例载入，安装根目录 EXE 保持原版本。文档与版本元数据提交后工作区干净。
+
+## 12. v1.1.18：修复更新停在 100% 与滞留宿主恢复
+
+### 根因与修复
+
+- 用户反馈托盘停在「正在下载更新 v1.1.17 · 100%」。更新日志显示更新器已启动，但等待旧版主程序退出 20 秒后以「更新器异常终止：等待旧版主程序退出超时」、退出码 90 结束。旧宿主只设置退出标志并发出退出请求，仍可能继续处理排队事件，导致安装目录的 EXE 锁未释放。
+- `rust/crates/desk-app/src/host.rs` 的 `UpdateStaged` 成功分支在更新器进程已启动后直接以 `std::process::exit(0)` 终止宿主，确保自身释放 EXE 锁；更新器已通过脱离作业启动，可继续更新。日志仍在退出前逐行刷新。
+- `rust/crates/desk-updater/src/main.rs` 保留 20 秒优雅等待，并区分「已经退出」「仍在运行」「打开进程失败」；旧宿主已退出或 PID 已失效时直接继续。若 20 秒后仍存活，则记录警告、请求结束该滞留宿主并等待确认回收，再处理校验通过的更新。失败路径仍使用既有回滚和日志。
+
+### 验证记录
+
+- `cargo fmt --all -- --check`、`git diff --check`、`cargo clippy --offline --workspace --all-targets -- -D warnings` 全部通过。
+- `cargo test --offline --workspace --quiet`：`desk-app` 11 passed / 1 ignored、`desk-bridge` 73 passed、`desk-core` 6 passed、`desk-updater` 1 passed，共 91 passed、0 failed、1 ignored。新增 Windows 用例启动故意不退出且不响应正常关闭的进程，验证 50ms 等待超时、结束请求成功、进程可被等待回收。
+- 独立隔离目录集成验证：以不响应正常关闭的替身旧宿主、有效测试载荷和旧目标文件运行真实 release 更新器；等待 20 秒后记录「旧版主程序 20 秒内未退出，结束滞留宿主」，继续完成文件替换、旧文件备份、启动新版替身、3 秒存活确认并退出 code=0。总耗时 23.09 秒，旧宿主已结束，目标文件与新皮肤替换正确，备份内容与原文件一致。夹具位于忽略的 `_preview/updater-recovery/`，不进入发布包。
+
+### v1.1.18 发布物与本机验收
+
+- 版本提交 `9d12e50b91158c7204ff5e25da42afea57471294`（`fix: complete update handoff when tray stays at 100%`），含宿主退出修复、更新器超时恢复、Windows 回归用例、版本元数据、更新日志与发布说明；已推送至 `origin/main`，标签 `v1.1.18` 已推送。发布说明见 [`release-notes/v1.1.18.md`](../../release-notes/v1.1.18.md)。
+- [GitHub Release v1.1.18](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.18) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-25T09:04:48Z`，ZIP 与 `.sha256` 两个资产均为 `uploaded`。
+- ZIP 为 4,125,562 字节，SHA-256 `a633ca8baa41de5f666d87e87e39531c09870698ccc27a7bb0a6250f6a902cc8`，与 sidecar、GitHub 资产摘要及重新下载文件一致。重新下载并解压至 `_dist/verify-v1.1.18/extracted`，共 17 个文件，全部与发布暂存载荷哈希一致：两个 EXE、页面、11 个皮肤与 3 个企微脚本；没有本机配置、会话、日志或备份。
+- 包内 `AgentOpsDesk.exe`：8,936,448 字节，SHA-256 `49c597f031cf3fedcd88f0e719d3486bae441e2208809fbc129154491ed5892f`；`AgentOpsDesk.Updater.exe`：425,472 字节，SHA-256 `c55206ce9fca558cd128106887f45f9ed605607abd96e3943dea7652d563a6fb`。
+- 重新下载包以 `--smoke --root _dist/verify-v1.1.18/extracted --config _dist/verify-v1.1.18/smoke-config.json` 隔离启动：退出码 0，墙钟 12.67 秒，端口 19039；日志确认 11 个皮肤注入、页面就绪、首轮系统/进程采集完成、Rust IPC 就绪、宿主退出 code=0，临时端口已释放。隔离配置只用于验收，未改正式配置。
+- 原生更新器 `cargo run --offline -p desk-updater --example check` 回读：`currentVersion=1.1.18`、`latestVersion=1.1.18`、`available=false`、`error=null`、`assetSize=4125562`；下载、校验与发布说明均指向 v1.1.18。
+- 本机测试前已无 AgentOpsDesk 进程。将旧安装根目录两个 EXE 备份到 `%TEMP%\AgentOpsDesk-stuck-before-v1.1.18-20261225-170519.exe` 与 `%TEMP%\AgentOpsDesk.Updater-stuck-before-v1.1.18-20261225-170519.exe` 后，安装以上已验哈希的 v1.1.18 二进制。普通启动 PID `22204`，启动时间 17:05:19，健康且 `Responding=True`；`127.0.0.1:8778` 归属该 PID，日志确认皮肤注入、页面就绪、系统/进程/天气/Git/用量首轮采集成功。此次已实际替换本机旧宿主，修复后续重启闭环；本次未在正式实例上重新触发一次远端下载。
