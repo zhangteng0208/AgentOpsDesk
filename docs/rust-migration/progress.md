@@ -1,7 +1,7 @@
 # AgentOps Desk Rust 迁移：交付记录
 
-> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.14`；v1.1.14 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)，此前 [v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13)、[v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 与 [v1.1.11](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.11) 的交付证据保留在下方。
-> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，v1.1.13 见第 7 节，最新增量见第 8 节。
+> 当前交付：2026-12-25，`main`，workspace 版本 `1.1.16`；v1.1.16 发布记录见 [GitHub Release](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.16)，此前 [v1.1.15](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.15)、[v1.1.14](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.14)、[v1.1.13](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.13) 与 [v1.1.12](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.12) 的交付证据保留在下方。
+> 本机已切换根入口为纯 Rust 宿主与桥，旧 Node 桥不作为常规进程启动。本页第 2–4 节中标注 v1.1.11 的数字、产物和 PID 是当时验收快照；v1.1.12 的记录见第 6 节，v1.1.13 见第 7 节，v1.1.14 见第 8 节，v1.1.15 见第 9 节，最新增量见第 10 节。
 
 ## 1. 迁移后的实际架构
 
@@ -187,3 +187,26 @@ v1.1.11 候选构建 PID 3776 在 15.029 秒内宿主 CPU 时间增加 0.812 秒
 - 包内 `AgentOpsDesk.exe`：8,934,912 字节，SHA-256 `f365897320425cc7064160edd5c6b346b90c7e16477f16c409fb32b51c651990`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `8962712c7c5922c49a13c98b46c4ca3b4f029c39585e81da3a86313f5e2d5e5b`。
 - 重新下载的 ZIP 解压至 `_dist\verify-v1.1.15\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.15\smoke-config.json --port 19035` 隔离启动：退出码 0，墙钟约 5.92 秒；日志确认自动识别自身根目录、`git-panel.js`（58,527 字节）等 11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19035 端口已释放；本机已安装目录未被发布脚本切换，PID 20124 继续监听 `127.0.0.1:8778`，页面根路径返回 HTTP 200（109,914 字节）。
 - 重建原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.15`、`latestVersion=1.1.15`、`available=false`、`error=null`、`assetSize=4123259`，下载与校验地址均指向 v1.1.15 正式资产。
+
+## 10. v1.1.16：更新接管时宿主的确定性退出
+
+### 问题与修复
+
+- 下载完成后，校验和解压准备线程报告进度到 100%，宿主调用更新器后只设置 `ControlFlow::Exit`；Tao 仍可能继续派发已经排队的代理事件，后台采集持续运行时退出被拖住，更新器约 20 秒后等待超时。此时界面已关闭，用户却看不到更新器接管。
+- `rust/crates/desk-app/src/host.rs` 新增 `request_exit`：原子记录退出状态、停止业务事件派发、设置 `ControlFlow::Exit`，并在 Windows 上显式调用 `PostQuitMessage`。窗口关闭、托盘退出、更新器启动成功与隔离冒烟统一使用该路径；退出开始后回调直接返回，不再执行采集、弹窗或看门狗。
+
+### 验证记录
+
+- `git diff --check`、`cargo fmt --all -- --check` 通过；`cargo clippy --offline --workspace --all-targets -- -D warnings` 通过。
+- `cargo test --offline --workspace --quiet` 通过：`desk-app` 10 passed / 1 ignored、`desk-bridge` 73 passed、`desk-core` 6 passed，共 89 passed、0 failed。
+- 隔离原生宿主关闭回归：向真实桌面层宿主窗口发送 `WM_CLOSE`，日志 `15:26:38.939` 收到关闭请求、`15:26:38.965` 退出 `code=0`，耗时约 26ms。
+
+### v1.1.16 发布物与验收
+
+- 版本提交 `3467ae5f19cb26cd15bac113f1ae4b01e3abf7c3`（`fix: exit host promptly when launching updater and release v1.1.16`）包含退出修复、变更日志、发布说明与版本号提升，已推送至 `origin/main`；本地及远端标签 `v1.1.16` 指向该提交。发布说明见 `release-notes/v1.1.16.md`。
+- `_dist\v1.1.16\AgentOpsDesk-win-x64.zip`：4,123,912 字节，SHA-256 `683c04cfce7b6b5f84d31d6d9bfb0c4fe99d8121d7fd2f03d095f6ebc4539e2c`，与同名 `.sha256`、GitHub 资产摘要及重新下载的资产一致。包内 17 个文件：两 Rust EXE、页面、11 个皮肤和 3 个企微辅助脚本；15 个页面/皮肤/脚本逐文件与工作树哈希一致，未包含日志、本机配置、会话或备份。
+- [GitHub Release v1.1.16](https://github.com/zhangteng0208/AgentOpsDesk/releases/tag/v1.1.16) 已发布并标记为 latest，非草稿、非预发布，发布时间 `2026-12-25T07:33:42Z`；ZIP 与 `.sha256` 两个资产均为 `uploaded`。
+- 包内 `AgentOpsDesk.exe`：8,939,520 字节，SHA-256 `5a69f2194cf753d384255c0acd32605c6eb70a7393595238eb12556c7aef4ee6`；`AgentOpsDesk.Updater.exe`：421,376 字节，SHA-256 `7a18288487725541799597c7a1e172174fe629e71136d99930ca62effba74d79`。
+- 重新下载的 ZIP 解压至 `_dist\verify-v1.1.16\extracted`，以 `--smoke --root ... --config _dist\verify-v1.1.16\smoke-config.json --port 19036` 隔离启动：退出码 0，墙钟约 3.76 秒；日志确认自身根目录、11 个皮肤注入、页面就绪、系统/进程首轮采集、Rust IPC 与冒烟通过。未改正式配置，19036 端口已释放。
+- 原生更新器 `desk-updater --example check` 回读：`currentVersion=1.1.16`、`latestVersion=1.1.16`、`available=false`、`error=null`、`assetSize=4123912`，下载与校验地址均指向 v1.1.16 正式资产。
+- 本机 `D:\AgentOpsDesk\AgentOpsDesk.exe` 与 `AgentOpsDesk.Updater.exe` 已切换为发布包内对应文件并回读哈希；旧宿主备份在 `%TEMP%\AgentOpsDesk-v1.1.15-exe-rollback.exe`。宿主 `15:34:57` 启动为 PID `15504`，监听 `127.0.0.1:8778`、页面 HTTP 200（109,914 字节），进程响应正常。
