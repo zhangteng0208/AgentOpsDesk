@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/desk-app"]
 
 [workspace.package]
-version = "1.1.16"
+version = "1.1.17"
 edition = "2024"
 rust-version = "1.92"
 

@@ -1,15 +1,14 @@
-/* 活动进程面板 —— 贴在本机监控（.ao-sys）正下方
+/* 活动进程面板 · PROCESS PULSE —— 贴在本机监控（.ao-sys）正下方
  *
  * 数据：宿主每 3 秒注入 window.__AO_PROC__ = {ok,at,ms,data:{ok,count,cores,totalMB,usedMB,top:[...]}}
  * 定位：与本机监控同父（.stage），left/top 都相对 stage 内容区，所以左缘和 SYS 那条金边严丝合缝
  *
- * 版式取舍（为什么占用条是「行背景」而不是独立一列）：
- *   排行列表的视觉主体应该是「量」，不是「标签」。条铺满整行当背景，
- *   数字叠在右端最亮处——一眼扫下去先看到谁占得多，再看到具体多少。
- *   独立一列会把 380px 切成碎片，条只有 88px，9% 就剩 8px，等于白画。
+ * 版式：SpaceX 黑白遥测。每个进程序号是一枚环形轨道仪表——灰色刻度为底、
+ * 白色弧段按相对 CPU 占用生长，读数单独保留。榜首带绕轨扫描菱标，高占用用
+ * 加粗白弧、反白轮毂与菱形记号共同标记，不依赖颜色传达语义。
  *
- * 动效克制：只动 transform / opacity（不动 width / height / background-position，
- * 那三个每帧都会重排或重绘）。prefers-reduced-motion 下全部停掉。
+ * 动效：采样时弧段扫入、刻度扫过、榜首卫星持续绕行；峰值只做一次数据脉冲。
+ * prefers-reduced-motion 下全部停掉并直接呈现最终读数。
  */
 (function () {
   "use strict";
@@ -17,12 +16,13 @@
   window.__aoProc = 1;
 
   var GAP = 12;          // 与本机监控的下间距
-  var RH = 18;           // 行高
+  var RH = 19;           // 行高
   var MIN_H = 150;
-  var MAX_H = 232;
+  var MAX_H = 258;
   var STALE_MS = 15000;
+  var HOT_CPU = 50;      // 单核百分比；半数以上核心占用时加强弧段与轮毂
 
-  var box = null, rs = null, cnt = null, lg = null, beat = null, tbFill = null, ftTxt = null, ftCnt = null;
+  var box = null, rs = null, cnt = null, lg = null, beat = null, tbArc = null, ftTxt = null, ftCnt = null, ftCores = null, ftMem = null;
   var probeN = 0;
   var lastAt = 0;
   var lastCpu = {};      // pid -> 上次的 cpu%，用来判断要不要闪一下
@@ -34,6 +34,21 @@
     if (c) { n.className = c; }
     if (x != null) { n.textContent = x; }
     return n;
+  }
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  function svgEl(t, attrs) {
+    var n = document.createElementNS(SVG_NS, t);
+    if (attrs) { for (var k in attrs) { n.setAttribute(k, attrs[k]); } }
+    return n;
+  }
+
+  // 28 单位视口内的一枚轨道表盘：虚线刻度是测量基准，实弧是当前占用。
+  function ringSvg() {
+    var svg = svgEl("svg", { viewBox: "0 0 28 28", "aria-hidden": "true", focusable: "false" });
+    svg.appendChild(svgEl("circle", { class: "ghost", cx: "14", cy: "14", r: "10.5" }));
+    svg.appendChild(svgEl("circle", { class: "arc", cx: "14", cy: "14", r: "10.5", pathLength: "100", transform: "rotate(-90 14 14)" }));
+    return svg;
   }
 
   function fmtMem(mb) {
@@ -49,34 +64,6 @@
     return String(Math.round(v));
   }
 
-  /* 条的刻度上限：取当前最高值往上收一个「整齐数」，9.7 → 10、32.1 → 40、46 → 50。
-     台阶用 1/1.5/2/3/4/5/6/8/10，比只用 1/2/5 更细，32 不会一步跳到 50 白扔掉三分之一宽度。
-     传进来的最大值为 0 时退回 10，避免除零。 */
-  /* 雷电线：在 100x14 的视口里走一条锯齿主脊，再随机挑两个点往外分叉。
-     形状每次采样重画（行本来每 3 秒重建一次），所以永远不重复，也不需要逐帧改路径。 */
-  function boltD(seed) {
-    var d = "", x = 0, y = 7, k = 0;
-    d = "M0," + y.toFixed(1);
-    while (x < 100) {
-      x += 7 + ((seed + k * 37) % 9);
-      y = 2.5 + ((seed * (k + 3) * 13) % 90) / 10;
-      d += "L" + Math.min(100, x).toFixed(1) + "," + y.toFixed(1);
-      k++;
-    }
-    return d + "L100," + (3 + (seed % 70) / 10).toFixed(1);
-  }
-
-  var STEPS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10];
-  function niceCeil(v) {
-    if (!(v > 0)) { return 10; }
-    var p = Math.pow(10, Math.floor(Math.log10(v) + 1e-9));
-    for (var i = 0; i < STEPS.length; i++) {
-      var c = STEPS[i] * p;
-      if (c >= v * 1.0001) { return c; }
-    }
-    return 10 * p;
-  }
-
   function stageRect() {
     var st = document.getElementById("stage") || document.querySelector(".stage");
     return st ? st.getBoundingClientRect() : null;
@@ -84,116 +71,165 @@
 
   /* ---------------- 骨架 ---------------- */
 
-  var CSS = [
-    ".ao-proc{position:absolute;z-index:2;box-sizing:border-box;display:flex;flex-direction:column;",
-    "padding:9px 10px 8px 8px;overflow:hidden;font-family:var(--mono);",
-    "background:color-mix(in srgb,var(--panel) 90%,transparent);",
-    "border:1px solid var(--hair);border-left:2px solid var(--accent);",
-    "transition:opacity .4s ease}",
+  var CSS = `
+/* SpaceX 遥测色：纯黑、近黑、纯白、冷白、银灰和发丝线；局部覆盖主题变量，
+   只影响本卡与它的切角外框，不污染其它面板。 */
+.ao-proc{
+  --pp-bg:#ffffff;--pp-soft:#f0f0fa;--pp-ink:#000000;--pp-cool:#1a1a1e;--pp-val:#3a3a42;
+  --pp-mute:#5a5a5f;--pp-line:#e0e0e8;--pp-row:#ececf2;--pp-ghost:#a6a6b4;--pp-arc:#3a3a42;--pp-foot:#f0f0fa;
+  --ink:#000000;--ink2:#26262b;--mute:#5a5a5f;--hair:#d2d2dc;--hair2:#ececf2;--accent:#000000;
+  --bar:#000000;--panel:#ffffff;--band:#f0f0fa;--c-hi:#000000;--c-line:#000000;--c-text:#1a1a1e;--c-dim:#5a5a5f;--c-hot:#000000;
+  position:absolute;z-index:2;box-sizing:border-box;display:flex;flex-direction:column;
+  overflow:hidden;font-family:var(--mono);color:var(--pp-cool);transition:opacity .32s ease;
+}
+:root[data-theme="dark"] .ao-proc{
+  --pp-bg:#0a0a0a;--pp-soft:#000000;--pp-ink:#ffffff;--pp-cool:#f0f0fa;--pp-val:#c6c6cf;
+  --pp-mute:#8b8b94;--pp-line:#3a3a3f;--pp-row:#1c1c20;--pp-ghost:#5a5a5f;--pp-arc:#b8b8c4;--pp-foot:#0a0a0a;
+  --ink:#ffffff;--ink2:#f0f0fa;--mute:#8b8b94;--hair:#3a3a3f;--hair2:#1c1c20;--accent:#ffffff;
+  --bar:#f0f0fa;--panel:#0a0a0a;--band:#000000;--c-hi:#ffffff;--c-line:#d8d8e0;--c-text:#c6c6cf;--c-dim:#8b8b94;--c-hot:#ffffff;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .ao-proc{
+    --pp-bg:#0a0a0a;--pp-soft:#000000;--pp-ink:#ffffff;--pp-cool:#f0f0fa;--pp-val:#c6c6cf;
+    --pp-mute:#8b8b94;--pp-line:#3a3a3f;--pp-row:#1c1c20;--pp-ghost:#5a5a5f;--pp-arc:#b8b8c4;--pp-foot:#0a0a0a;
+    --ink:#ffffff;--ink2:#f0f0fa;--mute:#8b8b94;--hair:#3a3a3f;--hair2:#1c1c20;--accent:#ffffff;
+    --bar:#f0f0fa;--panel:#0a0a0a;--band:#000000;--c-hi:#ffffff;--c-line:#d8d8e0;--c-text:#c6c6cf;--c-dim:#8b8b94;--c-hot:#ffffff;
+  }
+}
 
-    /* 标题 */
-    ".ao-proc .sh{display:flex;align-items:baseline;gap:7px;height:20px;flex:none;",
-    "border-bottom:1px solid var(--hair2)}",
-    ".ao-proc .sh>b{font:700 10.5px/1 var(--mono);letter-spacing:.14em;color:var(--ink)}",
-    ".ao-proc .sh>i{font:400 9.5px/1 var(--sans);font-style:normal;letter-spacing:.06em;color:var(--mute)}",
-    ".ao-proc .sh>.mt{margin-left:auto;display:flex;align-items:center;gap:5px;",
-    "font:400 9px/1 var(--mono);color:var(--mute);font-variant-numeric:tabular-nums}",
-    ".ao-proc .sh>.mt>.lg{color:var(--c-dim);letter-spacing:.02em;flex:none}",
+/* 外框来自共享 HUD；在 SpaceX 本卡上只用白/黑发丝线，去掉霓虹灯辉。 */
+.stage>.ao-proc .sh>b::before{width:5px;height:5px;border:1px solid var(--pp-ink);border-radius:0;
+  background:transparent;box-shadow:none;transform:rotate(45deg);margin-right:7px}
 
-    /* 采样脉冲：每收到一帧数据闪一次，让「活着」这件事可见 */
-    ".ao-proc .beat{width:4px;height:4px;border-radius:50%;background:var(--c-line);opacity:.4;flex:none}",
-    ".ao-proc .beat.on{animation:procBeat .6s ease-out}",
-    "@keyframes procBeat{0%{opacity:1;transform:scale(2.4)}70%{opacity:.75;transform:scale(1.3)}",
-    "100%{opacity:.4;transform:scale(1)}}",
+/* 表头：全大写粗体铭牌 + 幽灵描边 LIVE 胶囊 + 单色时间轴 */
+.ao-proc .sh{position:relative;display:flex;align-items:center;gap:7px;height:22px;flex:none;
+  padding-bottom:1px;overflow:hidden;border-bottom:1px solid var(--pp-line)}
+.ao-proc .sh>b{font:800 10.5px/1 var(--sans);letter-spacing:.13em;color:var(--pp-ink);white-space:nowrap;text-transform:uppercase}
+.ao-proc .sh>i{font:500 9px/1 var(--sans);font-style:normal;letter-spacing:.08em;color:var(--pp-mute);white-space:nowrap}
+.ao-proc .sh>.mt{margin-left:auto;display:flex;align-items:center;gap:6px;
+  font:500 8px/1 var(--mono);color:var(--pp-mute);font-variant-numeric:tabular-nums}
+.ao-proc .sh>.mt>.lg{color:var(--pp-mute);letter-spacing:.02em;flex:none}
+.ao-proc .sh>.mt>.live{display:inline-flex;align-items:center;gap:4px;height:14px;padding:0 6px 0 5px;
+  box-sizing:border-box;border:1px solid var(--pp-line);border-radius:999px;background:transparent;
+  color:var(--pp-ink);font:700 6.8px/1 var(--mono);letter-spacing:.12em}
+.ao-proc .sh>.mt>.ts{color:var(--pp-cool);min-width:43px;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.ao-proc .sh::after{content:"";position:absolute;left:0;bottom:0;width:24%;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--pp-ink) 40%,var(--pp-ink) 60%,transparent);
+  animation:procTrace 4.8s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes procTrace{
+  0%{transform:translateX(-115%);opacity:0}
+  7%{opacity:.9}
+  38%{transform:translateX(440%);opacity:.9}
+  41%,100%{transform:translateX(440%);opacity:0}
+}
 
-    /* 表头 */
-    ".ao-proc .hd{display:grid;grid-template-columns:15px minmax(0,1fr) 42px 48px;gap:6px;",
-    "height:14px;flex:none;align-items:end;padding-bottom:3px;",
-    "font:400 8.5px/1 var(--mono);letter-spacing:.08em;color:var(--c-dim)}",
-    ".ao-proc .hd>.r{text-align:right}",
+/* 采样点：每收到一帧只跳一次，不常驻呼吸。 */
+.ao-proc .beat{position:relative;display:inline-block;width:3px;height:3px;border-radius:50%;flex:none;
+  background:var(--pp-ink);opacity:.72}
+.ao-proc .beat.on{animation:procBeat .78s cubic-bezier(.2,.8,.2,1)}
+@keyframes procBeat{
+  0%{transform:scale(1);opacity:1}
+  28%{transform:scale(2.5);opacity:1}
+  100%{transform:scale(1);opacity:.72}
+}
 
-    /* 列表 */
-    ".ao-proc .rs{flex:1 1 auto;min-height:0;overflow:hidden;position:relative}",
-    ".ao-proc .in{position:relative;height:18px;box-sizing:border-box;display:grid;",
-    "grid-template-columns:15px minmax(0,1fr) 42px 48px;gap:6px;align-items:center;padding-right:2px}",
+/* 列头与数据行共用一套网格：环形仪表占据第一列，读数严格右对齐。 */
+.ao-proc .hd{display:grid;grid-template-columns:20px minmax(0,1fr) 48px 48px;gap:6px;align-items:end;
+  height:15px;flex:none;padding:0 4px 4px 2px;box-sizing:border-box;
+  font:600 6.8px/1 var(--mono);letter-spacing:.13em;color:var(--pp-mute);text-transform:uppercase}
+.ao-proc .hd>span:first-child{text-align:center;letter-spacing:0}
 
-    /* 占用条：整行背景，右端最亮且带 2px 前沿线；用 width 而不是 scaleX，否则前沿线会被按比例压没 */
-    ".ao-proc .in>i.bg{position:absolute;left:0;top:2px;bottom:2px;width:0;box-sizing:border-box;",
-    "border-right:2px solid color-mix(in srgb,var(--accent) 92%,transparent);border-radius:1px;pointer-events:none;overflow:hidden;",
-    "background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 18%,transparent),color-mix(in srgb,var(--accent) 30%,transparent) 68%,color-mix(in srgb,var(--accent) 52%,transparent));",
-    "box-shadow:0 0 10px color-mix(in srgb,var(--accent) 26%,transparent);",
-    "transition:width .55s cubic-bezier(.22,.8,.3,1)}",
-    ".ao-proc .in.hot>i.bg{border-right-color:color-mix(in srgb,var(--c-hot) 95%,transparent);",
-    "background:linear-gradient(90deg,color-mix(in srgb,var(--c-hot) 26%,transparent),",
-    "color-mix(in srgb,var(--c-hot) 46%,transparent) 68%,color-mix(in srgb,var(--c-hot) 74%,transparent));",
-    "box-shadow:0 0 10px color-mix(in srgb,var(--c-hot) 30%,transparent)}",
+/* 通道区：每帧一条冷白激光发丝从上至下扫过九条轨道。 */
+.ao-proc .rs{flex:1 1 auto;min-height:0;overflow:hidden;position:relative}
+.ao-proc .rs>.scan{position:absolute;z-index:3;left:0;right:0;top:0;height:1px;pointer-events:none;
+  background:var(--pp-ink);transform:translateY(0);animation:procScan 1.08s cubic-bezier(.22,.7,.25,1) both}
+@keyframes procScan{
+  0%{transform:translateY(0);opacity:0}
+  10%{opacity:.5}
+  72%{opacity:.32}
+  100%{transform:translateY(188px);opacity:0}
+}
 
-    /* 雷电：条内画折线。外发光用「粗+暗」的第三条描边伪造，不用 filter:drop-shadow —— 8 行 × 3 条
-       阴影滤镜在 WebView2 上会掉帧。亮芯用 stroke-dashoffset 跑，只重绘描边不重排。 */
-    ".ao-proc .in>i.bg>.lt{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}",
-    ".ao-proc .in>i.bg>.lt path{fill:none;vector-effect:non-scaling-stroke;",
-    "stroke-linecap:round;stroke-linejoin:round}",
-    ".ao-proc .in>i.bg>.lt path.g{stroke:color-mix(in srgb,var(--accent) 26%,transparent);stroke-width:3.4}",
-    /* 常驻描边动画会让浏览器每帧重栅格化 8 行 SVG，单这项就占约 1/3 个 CPU 核。
-       保留常亮和断续笔触，把生命周期反馈交给整行的低速扫光、数据更新和数值跳变。 */
-    ".ao-proc .in>i.bg>.lt path.c{stroke:color-mix(in srgb,var(--accent) 88%,transparent);stroke-width:1.05;",
-    "stroke-dasharray:9 19}",
-    ".ao-proc .in>i.bg>.lt path.b{stroke:color-mix(in srgb,var(--accent) 50%,transparent);stroke-width:0.85;",
-    "stroke-dasharray:3 26}",
-    "@keyframes ltRun{from{stroke-dashoffset:0}to{stroke-dashoffset:-56}}",
-    "@keyframes ltFlash{0%,46%{opacity:.92}48%{opacity:.35}50%{opacity:1}52%{opacity:.55}54%,100%{opacity:.92}}",
-    /* 榜首慢扫：5.5 秒一次，只在前三分之一时间真的在动。
-       用真实元素而不是 i.bg 的 ::after —— 后者会把 .in 撑到 48px（grid + abspos 伪元素的老毛病）。 */
-    ".ao-proc .in>i.flow{position:absolute;left:0;top:2px;bottom:2px;width:100%;",
-    "pointer-events:none;border-radius:1px;overflow:hidden;",
-    "background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 40%,transparent),transparent);",
-    "transform:translateX(-100%);animation:procFlow 5.5s ease-in-out infinite}",
-    "@keyframes procFlow{0%,52%{transform:translateX(-100%)}100%{transform:translateX(100%)}}",
+.ao-proc .in{position:relative;box-sizing:border-box;height:19px;display:grid;
+  grid-template-columns:20px minmax(0,1fr) 48px 48px;gap:6px;align-items:center;
+  padding:0 4px 0 2px;border-bottom:1px solid var(--pp-row)}
 
-    /* 行内容 */
-    ".ao-proc .in>.rk{position:relative;z-index:1;text-align:right;",
-    "font:400 8.5px/1 var(--mono);color:var(--c-dim)}",
-    ".ao-proc .in>.nm{position:relative;z-index:1;white-space:nowrap;overflow:hidden;",
-    "text-overflow:ellipsis;font:400 10.5px/1 var(--mono);color:var(--ink2)}",
-    ".ao-proc .in>.cp{position:relative;z-index:1;text-align:right;",
-    "font:700 12px/1 var(--mono);color:var(--c-hi);font-variant-numeric:tabular-nums}",
-    ".ao-proc .in.hot>.cp{color:var(--c-hot)}",
-    ".ao-proc .in>.mm{position:relative;z-index:1;text-align:right;",
-    "font:400 9.5px/1 var(--mono);color:var(--mute);font-variant-numeric:tabular-nums}",
+/* 环形遥测表：虚线刻度是统一量程，实弧从 12 点方向按真实占比顺时针展开。 */
+.ao-proc svg{display:block;overflow:visible}
+.ao-proc .orb{position:relative;z-index:1;width:20px;height:20px;display:flex;align-items:center;justify-content:center}
+.ao-proc .orb>svg{position:absolute;inset:0;width:20px;height:20px;pointer-events:none}
+.ao-proc .orb .ghost{fill:none;stroke:var(--pp-ghost);stroke-width:1.6}
+.ao-proc .orb .arc{fill:none;stroke:var(--pp-arc);stroke-width:1.9;
+  animation:procArc .76s cubic-bezier(.16,1,.3,1) backwards;animation-delay:var(--d,0ms)}
+@keyframes procArc{from{stroke-dasharray:0 100}}
 
-    /* 数值跳变时闪一下（只有变化量够大才加，否则整列一直在闪） */
-    ".ao-proc .in>.cp.bump{animation:procBump .45s ease-out}",
-    "@keyframes procBump{0%{color:var(--ink);transform:translateY(-1px)}100%{transform:none}}",
+/* 高占用不是换彩色：加粗白弧、白色序号和数值旁的菱形信号；轮毂保持透明，弧段始终可辨。 */
+.ao-proc .in.lead>.orb .arc,.ao-proc .in.hot>.orb .arc{stroke:var(--pp-ink);stroke-width:2.15}
+.ao-proc .in.hot>.orb .arc{stroke-width:2.5}
+.ao-proc .orb>.rk{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;
+  width:13px;height:13px;border-radius:50%;box-sizing:border-box;
+  font:700 6.8px/1 var(--mono);letter-spacing:.01em;color:var(--pp-val);font-variant-numeric:tabular-nums}
+.ao-proc .in.lead>.orb>.rk{color:var(--pp-ink);font-weight:800}
+.ao-proc .in.hot>.orb>.rk{color:var(--pp-ink);font-weight:800}
 
-    /* 新上榜 */
-    ".ao-proc .in.live{animation:procIn .34s ease-out}",
-    "@keyframes procIn{0%{opacity:0;transform:translateX(-6px)}100%{opacity:1;transform:none}}",
+/* 榜首的轨道卫星：沿外部刻度持续绕行，是扫描标记，不充当占用弧的终点。 */
+.ao-proc .orb>.sat{position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  animation:procOrbit 3.6s linear infinite}
+.ao-proc .orb>.sat::after{content:"";position:absolute;left:50%;top:-1px;width:3px;height:3px;margin-left:-1.5px;
+  background:var(--pp-ink);transform:rotate(45deg)}
+@keyframes procOrbit{to{transform:rotate(360deg)}}
 
-    /* 页脚 */
-    ".ao-proc .ft{flex:none;height:18px;display:flex;align-items:center;gap:6px;margin-top:2px;",
-    "border-top:1px solid var(--hair2);font:400 9px/1 var(--mono);color:var(--mute)}",
-    ".ao-proc .ft>b{font-weight:400;color:var(--ink2);font-variant-numeric:tabular-nums}",
-    ".ao-proc .ft>.tb{flex:0 0 52px;height:3px;border-radius:2px;position:relative;",
-    "overflow:hidden;background:var(--hair2)}",
-    ".ao-proc .ft>.tb>i{position:absolute;left:0;top:0;bottom:0;width:0;",
-    "background:linear-gradient(90deg,var(--bar),var(--accent));",
-    "box-shadow:0 0 5px color-mix(in srgb,var(--accent) 40%,transparent);",
-    "transition:width .55s cubic-bezier(.22,.8,.3,1)}",
-    ".ao-proc .ft>.sp{margin-left:auto}",
+.ao-proc .in>.nm{position:relative;z-index:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font:500 10.5px/1 var(--mono);letter-spacing:.01em;color:var(--pp-cool)}
+.ao-proc .in.lead>.nm{font-weight:700;color:var(--pp-ink)}
+.ao-proc .in.hot>.nm{color:var(--pp-ink)}
+.ao-proc .in>.cp{position:relative;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:3px;
+  text-align:right;font:700 12.5px/1 var(--mono);color:var(--pp-cool);
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ao-proc .in.lead>.cp,.ao-proc .in.hot>.cp{color:var(--pp-ink)}
+.ao-proc .in.hot>.cp::after{content:"";display:block;width:3px;height:3px;flex:none;background:var(--pp-ink);transform:rotate(45deg)}
+.ao-proc .in>.mm{position:relative;z-index:1;text-align:right;font:500 9.5px/1 var(--mono);
+  color:var(--pp-mute);font-variant-numeric:tabular-nums;letter-spacing:.01em}
 
-    /* 无数据 / 陈旧 */
-    ".ao-proc .err{position:absolute;inset:20px 0 0;display:flex;align-items:center;",
-    "justify-content:center;font:400 9.5px/1 var(--mono);letter-spacing:.1em;color:var(--mute)}",
-    ".ao-proc.stale{opacity:.8}",
+/* 数值跳变只做微小上抬，色彩仍限定在白/冷白/银灰。 */
+.ao-proc .in>.cp.bump{animation:procBump .48s ease-out}
+@keyframes procBump{
+  0%{transform:translateY(-2px);color:var(--pp-ink)}
+  100%{transform:none}
+}
+.ao-proc .in.live{animation:procIn .34s ease-out}
+@keyframes procIn{from{opacity:0;transform:translateX(-5px)}to{opacity:1;transform:none}}
 
-    "@media (prefers-reduced-motion:reduce){",
-    ".ao-proc{transition:none}",
-    ".ao-proc .in>i.bg,.ao-proc .ft>.tb>i{transition:none}",
-    ".ao-proc .in>i.flow{display:none}",
-    ".ao-proc .in>i.bg>.lt path{animation:none !important}",
-    ".ao-proc .beat.on,.ao-proc .in.live,.ao-proc .in>.cp.bump{animation:none !important}",
-    "}"
-  ].join("");
+/* 页脚：四格遥测，CPU 容量占用改用圆形计；不再使用线性进度条。 */
+.ao-proc .ft{flex:none;height:25px;display:flex;align-items:stretch;margin-top:2px;padding:0 5px;box-sizing:border-box;
+  border-top:1px solid var(--pp-line);border-radius:0 0 1px 1px;background:var(--pp-foot);font-family:var(--mono)}
+.ao-proc .ft .stat{display:flex;align-items:center;gap:4px;min-width:0;padding:0 7px;white-space:nowrap}
+.ao-proc .ft .stat:first-child{padding-left:1px}
+.ao-proc .ft .stat+.stat{border-left:1px solid var(--pp-line)}
+.ao-proc .ft .kl{font:600 6.6px/1 var(--mono);letter-spacing:.13em;color:var(--pp-mute)}
+.ao-proc .ft .kv{font:700 9.8px/1 var(--mono);letter-spacing:.005em;color:var(--pp-ink);font-variant-numeric:tabular-nums}
+.ao-proc .ft .load{flex:1 1 auto;gap:5px}
+.ao-proc .ft .load .kv{color:var(--pp-cool);letter-spacing:0}
+.ao-proc .ft .tb{flex:0 0 14px;width:14px;height:14px;display:flex;align-items:center;justify-content:center;position:relative}
+.ao-proc .ft .tb svg{width:14px;height:14px;flex:none}
+.ao-proc .ft .tb .ghost{fill:none;stroke:var(--pp-ghost);stroke-width:2.2}
+.ao-proc .ft .tb .arc{fill:none;stroke:var(--pp-ink);stroke-width:2.5;stroke-dasharray:100;stroke-dashoffset:100;
+  transition:stroke-dashoffset .68s cubic-bezier(.16,1,.3,1)}
+.ao-proc .ft .tb .hub{fill:var(--pp-ink)}
+
+/* 空态、陈旧态、降级。 */
+.ao-proc .err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;
+  box-sizing:border-box;text-align:center;font:500 9px/1.5 var(--mono);letter-spacing:.09em;color:var(--pp-mute)}
+.ao-proc.stale{opacity:.8}
+
+@media (prefers-reduced-motion:reduce){
+  .ao-proc{transition:none}
+  .ao-proc .sh::after,.ao-proc .rs>.scan,.ao-proc .orb>.sat{display:none}
+  .ao-proc .orb .arc{animation:none}
+  .ao-proc .ft .tb .arc{transition:none}
+  .ao-proc .beat.on,.ao-proc .in.live,.ao-proc .in>.cp.bump{animation:none !important}
+}
+`;
 
   function mount() {
     if (document.getElementById("aoProcCss")) { return; }
@@ -206,17 +242,24 @@
   function build() {
     box = el("div", "ao-proc");
     box.id = "aoProc";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "进程脉搏 · 活动进程的 CPU 与内存占用");
 
     var sh = el("div", "sh");
-    sh.appendChild(el("b", null, "PROCESSES"));
-    sh.appendChild(el("i", null, "活动进程"));
+    sh.appendChild(el("b", null, "PROCESS PULSE"));
+    sh.appendChild(el("i", null, "进程脉搏"));
     var mt = el("div", "mt");
     lg = el("span", "lg", "");
-    lg.title = "占用条的刻度上限，随榜首动态收整";
+    lg.textContent = "0–100%";
+    lg.title = "每枚环形表以单个核心的 100% 为满量程；数字仍显示原始 CPU 值";
     mt.appendChild(lg);
-    beat = el("span", "beat");
-    mt.appendChild(beat);
-    cnt = el("span", null, "—");
+    var live = el("span", "live");
+    live.title = "LIVE · 每 3 秒接收一帧进程采样";
+    beat = el("i", "beat");
+    live.appendChild(beat);
+    live.appendChild(el("span", null, "LIVE"));
+    mt.appendChild(live);
+    cnt = el("span", "ts", "—");
     mt.appendChild(cnt);
     sh.appendChild(mt);
     box.appendChild(sh);
@@ -232,14 +275,39 @@
     box.appendChild(rs);
 
     var ft = el("div", "ft");
-    ftCnt = el("b", null, "—");
-    ft.appendChild(ftCnt);
+    var sProc = el("div", "stat");
+    sProc.title = "进程总数";
+    sProc.appendChild(el("span", "kl", "PROC"));
+    ftCnt = el("b", "kv", "—");
+    sProc.appendChild(ftCnt);
+    ft.appendChild(sProc);
+
+    var sCore = el("div", "stat");
+    sCore.title = "逻辑处理器核心数";
+    sCore.appendChild(el("span", "kl", "CORE"));
+    ftCores = el("b", "kv", "—");
+    sCore.appendChild(ftCores);
+    ft.appendChild(sCore);
+
+    var sLoad = el("div", "stat load");
+    sLoad.title = "进程 CPU 合计；圆计按全部核心容量归一";
+    sLoad.appendChild(el("span", "kl", "CPU"));
+    ftTxt = el("b", "kv", "—");
+    sLoad.appendChild(ftTxt);
     var tb = el("span", "tb");
-    tbFill = el("i");
-    tb.appendChild(tbFill);
-    ft.appendChild(tb);
-    ftTxt = el("span", null, "");
-    ft.appendChild(ftTxt);
+    tb.setAttribute("aria-hidden", "true");
+    var tbRing = ringSvg();
+    tbRing.appendChild(svgEl("circle", { class: "hub", cx: "14", cy: "14", r: "2.2" }));
+    tbArc = tbRing.querySelector(".arc");
+    tb.appendChild(tbRing);
+    sLoad.appendChild(tb);
+    ft.appendChild(sLoad);
+
+    var sMem = el("div", "stat");
+    sMem.appendChild(el("span", "kl", "MEM"));
+    ftMem = el("b", "kv", "—");
+    sMem.appendChild(ftMem);
+    ft.appendChild(sMem);
     box.appendChild(ft);
 
     // 挂在 stage 里，而不是 body —— 挂 body 时 left 是视口坐标，
@@ -336,11 +404,10 @@
     var n = Math.max(1, Math.floor(rs.clientHeight / RH));
     var shown = Math.min(n, list.length);
 
-    // 分母不再是固定的 100，而是「当前最高占用往上收一位」。这样榜首永远接近满格，
-    // 后面几行才有肉眼可分的长度差；窗口里那 5% 的空隙是刻意留的，免得满格被误读成 100%。
-    var peak = 0;
-    for (var z = 0; z < shown; z++) { if (+list[z].cpu > peak) { peak = +list[z].cpu; } }
-    var scaleMax = niceCeil(peak);
+    // 新帧的激光发丝放在行间，仅此一帧扫过；不遮挡任何读数。
+    var scan = el("i", "scan");
+    scan.setAttribute("aria-hidden", "true");
+    rs.appendChild(scan);
 
     for (var i = 0; i < shown; i++) {
       var it = list[i];
@@ -351,38 +418,25 @@
 
       // 别用 "top"：index.html:39 的全局 .top 带 padding:14px 48px 34px 16px，会把行撑成 48px
       if (i === 0) { row.className += " lead"; }
-      if (cpu >= 25) { row.className += " hot"; }
+      if (cpu >= HOT_CPU) { row.className += " hot"; }
       if (!(pid in lastCpu)) { row.className += " live"; }
 
-      // 条：相对刻度（cpu 是「单核百分比」，分母是本次榜首收整后的值）
-      var w = Math.max(0, Math.min(1, cpu / scaleMax));
-      if (cpu > 0) { w = Math.max(w, 0.006); }
-      var bg = el("i", "bg");
-      bg.style.width = (w * 100).toFixed(2) + "%";
-      // 雷电：一条粗而暗的做外发光，一条细亮芯沿线跑，再加一条分叉。非缩放描边保证短条也是 1px 细线
-      var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("class", "lt");
-      svg.setAttribute("viewBox", "0 0 100 14");
-      svg.setAttribute("preserveAspectRatio", "none");
-      var seed = (i + 1) * 17 + (Date.now() % 97 | 0);
-      var mainD = boltD(seed);
-      var glow = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      glow.setAttribute("class", "g");
-      glow.setAttribute("d", mainD);
-      var core = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      core.setAttribute("class", "c");
-      core.setAttribute("d", mainD);
-      core.style.animationDelay = (-(i * 0.23)).toFixed(2) + "s";
-      var br = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      br.setAttribute("class", "b");
-      br.setAttribute("d", boltD(seed + 41));
-      br.style.animationDelay = (-(i * 0.31) - 0.4).toFixed(2) + "s";
-      svg.appendChild(glow); svg.appendChild(core); svg.appendChild(br);
-      bg.appendChild(svg);
-      row.appendChild(bg);
-      if (i === 0) { row.appendChild(el("i", "flow")); }
-
-      row.appendChild(el("span", "rk", i < 9 ? "0" + (i + 1) : String(i + 1)));
+      // 轨道表：单核 100% 为满量程，超出满量程的多核进程封顶到整圈，
+      // 但旁边始终打印原始读数与精确数值，环形只承担相对占用的视觉编码。
+      var orbPct = Math.max(0, Math.min(100, cpu));
+      var orb = el("span", "orb");
+      orb.setAttribute("aria-hidden", "true");
+      var orbRing = ringSvg();
+      var arc = orbRing.querySelector(".arc");
+      arc.style.strokeDasharray = orbPct.toFixed(2) + " 100";
+      arc.style.setProperty("--d", (i * 42) + "ms");
+      if (orbPct <= 0) { arc.style.opacity = "0"; }
+      orb.appendChild(orbRing);
+      if (i === 0) {
+        orb.appendChild(el("i", "sat"));
+      }
+      orb.appendChild(el("span", "rk", i < 9 ? "0" + (i + 1) : String(i + 1)));
+      row.appendChild(orb);
 
       var nm = el("span", "nm", it.name || "?");
       nm.title = (it.name || "?") + " · pid " + pid;
@@ -402,17 +456,22 @@
     lastCpu = seen;
 
     if (cnt) { cnt.textContent = d.at || "—"; }
-    if (lg) { lg.textContent = "0–" + fmtCpu(scaleMax) + "%"; }
-
     var sumCpu = d.sumCpu;
-    var sumPct = Math.max(0, Math.min(1, sumCpu / 100));
-    if (tbFill) { tbFill.style.width = (sumPct * 100).toFixed(2) + "%"; }
-    if (ftTxt) {
-      ftTxt.textContent = sumCpu.toFixed(1) + "% · " +
-        d.usedGB.toFixed(1) + "G/" + d.totalGB.toFixed(1) + "G";
-    }
-    if (ftCnt) {
-      ftCnt.textContent = d.procs + " 进程 · " + (d.cores || "—") + " 核";
+    // usedCpu 是所有进程的单核百分比之和；多核机器的满载是 cores × 100。
+    var capacity = d.cores > 0 ? d.cores * 100 : 0;
+    var sumPct = capacity > 0 ? Math.max(0, Math.min(1, sumCpu / capacity)) : 0;
+    if (tbArc) { tbArc.style.strokeDashoffset = (100 - sumPct * 100).toFixed(2); }
+    if (ftTxt) { ftTxt.textContent = sumCpu.toFixed(1) + "%"; }
+    if (ftCnt) { ftCnt.textContent = String(d.procs); }
+    if (ftCores) { ftCores.textContent = d.cores > 0 ? String(d.cores) : "—"; }
+    if (ftMem) {
+      // 部分采样源不提供物理内存总量，此时只显示已用量，不拼一个误导性的分母。
+      ftMem.textContent = d.totalGB > 0
+        ? d.usedGB.toFixed(1) + "/" + d.totalGB.toFixed(1) + "G"
+        : d.usedGB.toFixed(1) + "G";
+      ftMem.title = "进程内存合计 " + d.usedGB.toFixed(1) + "G" +
+        (d.totalGB > 0 ? " / 物理内存合计 " + d.totalGB.toFixed(1) + "G" : "") +
+        (capacity > 0 ? " · CPU 圆计占 " + d.cores + " 核总容量 " + (sumPct * 100).toFixed(1) + "%" : "");
     }
 
     // 采样脉冲
@@ -434,7 +493,7 @@
         "@(" + box.offsetLeft + "," + box.offsetTop + ")" +
         " rows=" + shown + "/" + list.length +
         " top=" + parts.join(" > ") +
-        " scale=0-" + fmtCpu(scaleMax) + "%" +
+        " ring=0-100%" +
         " sumCpu=" + sumCpu.toFixed(1) +
         " mem=" + d.usedGB.toFixed(1) + "/" + d.totalGB.toFixed(1) + "G" +
         " stale=" + (box.classList.contains("stale") ? 1 : 0);
