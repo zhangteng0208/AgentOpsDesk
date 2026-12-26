@@ -250,7 +250,10 @@
     function resize() {
       var r = cvs.getBoundingClientRect();
       if (!r.width || !r.height) return false;
-      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      // 大屏按 transform 缩放到 2560/3840 时提高 backing store，避免发虚。
+      var dpr = window.__AO_PIXEL_RATIO__
+        ? window.__AO_PIXEL_RATIO__()
+        : Math.min(2, window.devicePixelRatio || 1);
       S = Math.max(24, Math.round(r.width));
       cv.width = off.width = Math.round(S * dpr);
       cv.height = off.height = Math.round(S * dpr);
@@ -721,7 +724,9 @@
     kline.appendChild(ui.kSm.node);
     var sp = el("div", "ksp");
     ui.kCv = document.createElement("canvas");
-    ui.kDpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    ui.kDpr = window.__AO_PIXEL_RATIO__
+      ? window.__AO_PIXEL_RATIO__()
+      : Math.max(1, Math.min(3, window.devicePixelRatio || 1));
     ui.kCv.width = Math.round(112 * ui.kDpr);
     ui.kCv.height = Math.round(26 * ui.kDpr);
     ui.kCv.style.height = "26px";        // 宽度交给布局：格子多宽就画多宽，不写死

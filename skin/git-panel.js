@@ -344,7 +344,9 @@
     var r = cv.getBoundingClientRect();
     var h = r.height || parseFloat(cv.style.height) || 0;
     if (!r.width || !h) return null;
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = window.__AO_PIXEL_RATIO__
+      ? window.__AO_PIXEL_RATIO__()
+      : Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(r.width * dpr);
     cv.height = Math.round(h * dpr);
     var c = cv.getContext('2d');
