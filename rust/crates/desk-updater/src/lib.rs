@@ -19,6 +19,89 @@ const MAX_PACKAGE: u64 = 600 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 1500 * 1024 * 1024;
 const MAX_ENTRIES: usize = 20_000;
 
+/// Mirror prefixes tried after the canonical GitHub URL. GitHub serves release
+/// assets from `objects.githubusercontent.com`, which is unreachable on some
+/// networks while `github.com` and `api.github.com` still answer — the metadata
+/// request succeeds and only the package download times out. Override with
+/// `AGENTOPS_UPDATE_MIRROR` (comma separated prefixes, empty disables them).
+const DEFAULT_MIRRORS: [&str; 2] = ["https://gh-proxy.com/", "https://ghproxy.net/"];
+
+fn mirror_prefixes() -> Vec<String> {
+    match std::env::var("AGENTOPS_UPDATE_MIRROR") {
+        Ok(value) => value
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect(),
+        Err(_) => DEFAULT_MIRRORS.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+/// Route that last served a package, so a machine behind a blocked GitHub CDN
+/// stops paying the direct-connection timeout on every update.
+fn route_marker() -> PathBuf {
+    update_root().join(".route")
+}
+
+fn remembered_route() -> Option<String> {
+    fs::read_to_string(route_marker())
+        .ok()
+        .map(|s| s.trim().to_string())
+}
+
+fn remember_route(prefix: &str) {
+    let _ = fs::create_dir_all(update_root());
+    let _ = fs::write(route_marker(), prefix);
+}
+
+/// Prefixes in attempt order. An empty prefix means the canonical GitHub URL.
+fn routes() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some(remembered) = remembered_route() {
+        out.push(remembered);
+    }
+    for prefix in std::iter::once(String::new()).chain(mirror_prefixes()) {
+        if !out.contains(&prefix) {
+            out.push(prefix);
+        }
+    }
+    out
+}
+
+/// GET a release artifact, falling back to the mirrors on transport failures.
+///
+/// The first route gets a short deadline: when GitHub serves the release list
+/// but its asset CDN is unreachable, that attempt only burns a connect timeout
+/// instead of stalling the whole update for minutes.
+fn fetch(agent: &ureq::Agent, url: &str, what: &str) -> Result<ureq::Response> {
+    let quick = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(30))
+        .build();
+    let user_agent = format!("AgentOpsDesk/{}", current_version());
+    let mut problems: Vec<String> = Vec::new();
+    for (index, prefix) in routes().into_iter().enumerate() {
+        let candidate = format!("{prefix}{url}");
+        if https(&candidate).is_err() {
+            continue;
+        }
+        let chosen = if index == 0 { &quick } else { agent };
+        match chosen
+            .get(&candidate)
+            .set("User-Agent", &user_agent)
+            .call()
+        {
+            Ok(response) => {
+                remember_route(&prefix);
+                return Ok(response);
+            }
+            Err(e) => problems.push(format!("{candidate} -> {e}")),
+        }
+    }
+    bail!("{what}失败：{}", problems.join("; "))
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
@@ -85,22 +168,32 @@ pub fn check_latest() -> UpdateInfo {
         .timeout_connect(Duration::from_secs(10))
         .timeout(Duration::from_secs(25))
         .build();
-    let response = match agent
-        .get(&url)
-        .set("User-Agent", &format!("AgentOpsDesk/{current}"))
-        .set("Accept", "application/vnd.github+json")
-        .set("X-GitHub-Api-Version", "2022-11-28")
-        .call()
-    {
-        Ok(r) => r,
-        Err(ureq::Error::Status(code, _)) => {
-            info.error = Some(format!("更新服务返回 HTTP {code}"));
-            return info;
+    let mut response = None;
+    let mut problems: Vec<String> = Vec::new();
+    for prefix in routes() {
+        let candidate = format!("{prefix}{url}");
+        match agent
+            .get(&candidate)
+            .set("User-Agent", &format!("AgentOpsDesk/{current}"))
+            .set("Accept", "application/vnd.github+json")
+            .set("X-GitHub-Api-Version", "2022-11-28")
+            .call()
+        {
+            Ok(r) => {
+                remember_route(&prefix);
+                response = Some(r);
+                break;
+            }
+            Err(ureq::Error::Status(code, _)) => {
+                info.error = Some(format!("更新服务返回 HTTP {code}"));
+                return info;
+            }
+            Err(e) => problems.push(format!("{candidate} -> {e}")),
         }
-        Err(e) => {
-            info.error = Some(format!("连接更新服务失败：{e}"));
-            return info;
-        }
+    }
+    let Some(response) = response else {
+        info.error = Some(format!("连接更新服务失败：{}", problems.join("; ")));
+        return info;
     };
     let value: serde_json::Value = match response
         .into_string()
@@ -231,11 +324,7 @@ pub fn prepare(info: &UpdateInfo, progress: &mut dyn FnMut(u64, u64)) -> Result<
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(90))
         .build();
-    let response = agent
-        .get(url)
-        .set("User-Agent", &format!("AgentOpsDesk/{}", current_version()))
-        .call()
-        .map_err(|e| anyhow!("下载安装包失败：{e}"))?;
+    let response = fetch(&agent, url, "下载安装包")?;
     let total = info.asset_size;
     let mut reader = response.into_reader().take(MAX_PACKAGE + 1);
     let mut file = File::create(&archive_path)?;
@@ -263,11 +352,7 @@ pub fn prepare(info: &UpdateInfo, progress: &mut dyn FnMut(u64, u64)) -> Result<
         bail!("安装包为空");
     }
     let actual = format!("{:x}", hasher.finalize());
-    let checksum = agent
-        .get(checksum_url)
-        .set("User-Agent", &format!("AgentOpsDesk/{}", current_version()))
-        .call()
-        .map_err(|e| anyhow!("下载校验文件失败：{e}"))?
+    let checksum = fetch(&agent, checksum_url, "下载校验文件")?
         .into_string()
         .map_err(|e| anyhow!("读取校验文件失败：{e}"))?;
     let expected = checksum

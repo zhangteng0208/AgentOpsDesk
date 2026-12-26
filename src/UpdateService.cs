@@ -360,9 +360,12 @@ public sealed class UpdateService : IDisposable
 
     private static void RequireRuntimeFiles(string payloadDir)
     {
+        // v1.1.10 起运行时已迁移到 Rust：正式包不再携带 app\dsh-bridge.mjs 和 node\node.exe，
+        // 桌面宿主、HTTP 桥、采集与更新器都是原生二进制。这里只校验两代发布包都必然存在的文件，
+        // 否则旧版（.NET 宿主）升级到 Rust 版时会在解压后误判安装包不完整。
         var required = new[]
         {
-            "AgentOpsDesk.exe", "AgentOpsDesk.Updater.exe", "app\\dsh-bridge.mjs", "node\\node.exe"
+            "AgentOpsDesk.exe", "AgentOpsDesk.Updater.exe", "app\\index.html", "skin\\sys-panel.js"
         };
         foreach (var rel in required)
             if (!File.Exists(Path.Combine(payloadDir, rel)))
