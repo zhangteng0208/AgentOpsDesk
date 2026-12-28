@@ -291,6 +291,10 @@
     if (!st) return;
     var sr = st.getBoundingClientRect();
     if (!sr.height) return;
+    // 大屏皮肤会给舞台整体加 transform 缩放：gBCR 量到的是视口像素，而这里写回的
+    // left/top/width/height 是舞台坐标系里的 CSS 像素，先按实际缩放比换回去。
+    var k = st.offsetWidth ? sr.width / st.offsetWidth : 1;
+    if (!(k > 0)) k = 1;
 
     // 用户要求：挂在「OPEN DESIGN 额度」卡片（#aoUsage）正下方，宽度跟它一模一样。
     // 额度卡固定在右上控件区下方（232px 列宽），邮件卡紧随其后，
@@ -301,17 +305,17 @@
     var u = usageEl ? usageEl.getBoundingClientRect() : null;
     if (u && u.height) {
       anchor = u;
-      left = Math.round(u.left - sr.left);
-      width = Math.round(u.width);
-      top = Math.round(u.bottom - sr.top + GAP);
+      left = Math.round((u.left - sr.left) / k);
+      width = Math.round(u.width / k);
+      top = Math.round((u.bottom - sr.top) / k + GAP);
     } else {
       var gitEl = document.getElementById("aoGit");
       var g = gitEl ? gitEl.getBoundingClientRect() : null;
       if (g && g.height) {
         anchor = g;
-        left = Math.round(g.left - sr.left);
-        width = Math.round(g.width);
-        top = Math.round(g.bottom - sr.top + GAP);
+        left = Math.round((g.left - sr.left) / k);
+        width = Math.round(g.width / k);
+        top = Math.round((g.bottom - sr.top) / k + GAP);
       }
     }
     if (!anchor) {
@@ -327,27 +331,27 @@
         if (r.bottom > B) B = r.bottom;
       });
       if (isFinite(L)) {
-        left = Math.round(L - sr.left);
-        width = Math.max(MIN_W, Math.round(R - L));
-        top = Math.round(B - sr.top + GAP);
+        left = Math.round((L - sr.left) / k);
+        width = Math.max(MIN_W, Math.round((R - L) / k));
+        top = Math.round((B - sr.top) / k + GAP);
       }
     }
 
-    var avail = Math.round(sr.height - top - 10);
+    var avail = Math.round(sr.height / k - top - 10);
     // 右下角 .hud（STABILITY CHECK）是原生块，不能被盖上 —— 上一版就压了它 4px
     var hud = document.querySelector(".hud");
     if (hud) {
       var hr = hud.getBoundingClientRect();
-      if (hr.height) avail = Math.min(avail, Math.round(hr.top - sr.top - top - 8));
+      if (hr.height) avail = Math.min(avail, Math.round((hr.top - sr.top) / k - top - 8));
     }
     // #note（WORKFLOW / REVIEW STATE）也贴右下角。hud 被隐藏后它会上移，
     // 只判 hud 就会把它上面两三行压掉 —— 这里按水平相交再夹一次。
     var noteEl = document.querySelector("#note");
     if (noteEl) {
       var nr = noteEl.getBoundingClientRect();
-      var vLeft = sr.left + left, vRight = vLeft + width;
+      var vLeft = sr.left + left * k, vRight = vLeft + width * k;
       if (nr.height && nr.left < vRight && nr.right > vLeft) {
-        avail = Math.min(avail, Math.round(nr.top - sr.top - top - 8));
+        avail = Math.min(avail, Math.round((nr.top - sr.top) / k - top - 8));
       }
     }
     var h = Math.min(MAX_H, Math.max(MIN_H, avail));

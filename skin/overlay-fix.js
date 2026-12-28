@@ -27,9 +27,29 @@
     var nr = note.getBoundingClientRect();
     if (!sr.height || !nr.height) return;              // 还没排版，量不到
     // note 上沿距离舞台底边多远，再往上让出 GAP
-    var bottom = Math.round(sr.bottom - nr.top) + GAP;
+    // 舞台带 transform 缩放时 gBCR 是视口像素，写回 bottom 前换回舞台 CSS 像素。
+    var k = stage.offsetHeight ? sr.height / stage.offsetHeight : 1;
+    if (!(k > 0)) k = 1;
+    var bottom = Math.round((sr.bottom - nr.top) / k) + GAP;
     var want = bottom + 'px';
     if (hud.style.bottom !== want) hud.style.bottom = want;   // 只在真的变了才写，避免无谓触发排版
+  }
+
+  /* 右列对齐：#note（WORKFLOW / REVIEW STATE）是宿主原生块，只写了 right:14px + bottom:14px，
+     宽度由内容撑开（min-width:238px）。失败原因一长就比上面两张卡（#aoUsage / #aoMail，232px~列宽）
+     更宽，左缘凸出去。这里照抄 #aoUsage 的 right/width（它们由 usage-panel 的 place() 按 .ctls 实测得出，
+     #aoMail 也是照它定位的），再把 min-width 压回 0，三张卡的左右边就落在同一条竖线上。 */
+  function alignNote() {
+    var note = document.getElementById('note');
+    var up = document.getElementById('aoUsage');
+    if (!note || !up) return;
+    var right = up.style.right, width = up.style.width;
+    if (!right || !width) return;
+    if (note.style.right !== right) note.style.right = right;
+    if (note.style.width !== width) note.style.width = width;
+    if (note.style.left !== 'auto') note.style.left = 'auto';
+    if (note.style.minWidth !== '0px') note.style.minWidth = '0px';
+    if (note.style.boxSizing !== 'border-box') note.style.boxSizing = 'border-box';
   }
 
   function install() {
@@ -41,7 +61,17 @@
     // note 高度变化（工作流条数、失败原因换行）时重新让位
     if (window.ResizeObserver) new ResizeObserver(restack).observe(note);
     // 窗口尺寸/断点变化
-    window.addEventListener('resize', restack);
+    window.addEventListener('resize', function () { restack(); alignNote(); });
+    // 右列三张卡：额度卡的 place() 会改自己的 right/width，时钟重排时再通知一次
+    window.addEventListener('ao-clock', alignNote);
+    window.addEventListener('ao-usage', alignNote);
+    // 注入顺序不可控：额度卡/时钟可能在 DOMContentLoaded 之后才挂出来，先试几次再转为低频兜底
+    var tries = 0;
+    var wait = setInterval(function () {
+      alignNote();
+      if (document.getElementById('aoUsage') && ++tries > 8) clearInterval(wait);
+    }, 200);
+    setInterval(alignNote, 1000);
     return true;
   }
 

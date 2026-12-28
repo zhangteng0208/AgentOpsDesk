@@ -87,11 +87,7 @@ fn fetch(agent: &ureq::Agent, url: &str, what: &str) -> Result<ureq::Response> {
             continue;
         }
         let chosen = if index == 0 { &quick } else { agent };
-        match chosen
-            .get(&candidate)
-            .set("User-Agent", &user_agent)
-            .call()
-        {
+        match chosen.get(&candidate).set("User-Agent", &user_agent).call() {
             Ok(response) => {
                 remember_route(&prefix);
                 return Ok(response);

@@ -7,9 +7,8 @@ use desk_updater::{UpdateInfo, prepare};
 
 fn main() {
     let version = std::env::args().nth(1).unwrap_or_else(|| "1.1.12".into());
-    let base = format!(
-        "https://github.com/zhangteng0208/AgentOpsDesk/releases/download/v{version}"
-    );
+    let base =
+        format!("https://github.com/zhangteng0208/AgentOpsDesk/releases/download/v{version}");
     let info = UpdateInfo {
         available: true,
         current_version: "0.0.0".into(),
@@ -40,7 +39,10 @@ fn main() {
             );
         }
         Err(e) => {
-            println!("FAILED after {:.1}s: {e:#}", started.elapsed().as_secs_f32());
+            println!(
+                "FAILED after {:.1}s: {e:#}",
+                started.elapsed().as_secs_f32()
+            );
             std::process::exit(1);
         }
     }

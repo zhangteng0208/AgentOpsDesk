@@ -816,9 +816,12 @@
     if (!host) return;
     var r = host.getBoundingClientRect();
     if (!r.height || !r.width) return;
+    // 舞台可能被 01-ui-scale 整体 transform 缩放：gBCR 是视口像素，inline 的 top/right 要用舞台 CSS 像素。
+    var k = stage.offsetWidth ? sr.width / stage.offsetWidth : 1;
+    if (!(k > 0)) k = 1;
     box.style.left = "auto";                       // 只让 right 生效，避免 left/right 同时约束
-    box.style.top = Math.round(r.bottom - sr.top) + 10 + "px";
-    box.style.right = Math.round(sr.right - r.right) + "px";
+    box.style.top = Math.round((r.bottom - sr.top) / k) + 10 + "px";
+    box.style.right = Math.round((sr.right - r.right) / k) + "px";
     // 宽度跟「列宽」走：__AO_CLOCK_COLW__ 由 clock-panel 按控件区实测写入。
     box.style.width = Math.max(232, Math.round(window.__AO_CLOCK_COLW__ || r.width)) + "px";
   }

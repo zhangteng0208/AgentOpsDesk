@@ -59,7 +59,7 @@
     ".stage>.ao-proc .sh{border-bottom-color:color-mix(in srgb,var(--hair) 88%,transparent)}",
 
     /* WORKFLOW / REVIEW STATE：由宿主生成、无独立样式表，这里补成和右列一致的 HUD 卡片 */
-    ".stage>#note{box-sizing:border-box;min-width:238px;padding:12px 16px 12px 16px;gap:5px;",
+    ".stage>#note{box-sizing:border-box;min-width:238px;padding:12px 14px 12px 14px;gap:5px;",
     "font-family:var(--font);color:var(--ink)}",
     ".stage>#note .nh{position:relative;color:var(--mute);letter-spacing:.13em}",
     ".stage>#note .nh::before{content:'';display:inline-block;vertical-align:middle;position:relative;top:-1px;box-sizing:border-box;",
